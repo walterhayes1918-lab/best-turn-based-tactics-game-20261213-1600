@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRAVITY KNIGHTS — a turn-based tactics duel with a turning world</title>
+<style>
+  html,body{margin:0;padding:0;background:#100F0F;height:100%;overflow:hidden}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#100F0F}
+  canvas{display:block;box-shadow:0 18px 60px rgba(0,0,0,.55);cursor:pointer}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="cv" width="1280" height="720"></canvas></div>
+<script>
+"use strict";
+/* ============================================================
+   GRAVITY KNIGHTS
+   Turn-based tactics where the world itself takes a turn.
+   Every round ends with a GRAVITY PULSE: gravity rotates
+   clockwise (S -> W -> N -> E) and every unit on the board
+   slides until something stops it. Walls are anchors, spikes
+   are weapons, and the knight's shield-push turns positioning
+   into damage. Enemies telegraph their exact intent; hovering
+   any tile previews the move, the hit, and where gravity will
+   carry the unit afterwards. No hidden information, ever.
+   ============================================================ */
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+const W = 1280, H = 720;
+const COLS = 8, ROWS = 7, TILE = 78;
+const BX = 64, BY = 104;               // board origin
+const PX = 736;                        // right panel x
+const INK = "#100F0F", PAPER = "#FFFCF0";
+const RED = "#AF3029", ORANGE = "#BC5215", YELLOW = "#AD8301",
+      GREEN = "#66800B", CYAN = "#24837B", BLUE = "#205EA6",
+      PURPLE = "#5E409D", MAGENTA = "#A02F6F";
+const DIRS = [
+  { name: "SOUTH", dx: 0, dy: 1, arrow: "▼" },
+  { name: "WEST",  dx: -1, dy: 0, arrow: "◀" },
+  { name: "NORTH", dx: 0, dy: -1, arrow: "▲" },
+  { name: "EAST",  dx: 1, dy: 0, arrow: "▶" },
+];
+const params = new URLSearchParams(location.search);
+let seed = parseInt(params.get("seed") || "7", 10) || 7;
+function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+const key = (x, y) => x + "," + y;
+const inBoard = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS;
+const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+const tileCX = x => BX + x * TILE + TILE / 2;
+const tileCY = y => BY + y * TILE + TILE / 2;
+
+/* ---------- unit archetypes ---------- */
+const KINDS = {
+  knight: { side: "hero", name: "SER BRAM", role: "Knight · pushes foes", hp: 11, dmg: 3, move: 3, range: 1, color: BLUE,   push: true },
+  archer: { side: "hero", name: "WREN",     role: "Archer · range 3",     hp: 7,  dmg: 2, move: 4, range: 3, color: GREEN },
+  mage:   { side: "hero", name: "ODILE",    role: "Mage · splash burst",  hp: 7,  dmg: 2, move: 3, range: 2, color: PURPLE, splash: true },
+  husk:   { side: "foe",  name: "HUSK",     role: "Melee brute-in-miniature", hp: 5, dmg: 2, move: 3, range: 1, color: RED },
+  spitter:{ side: "foe",  name: "SPITTER",  role: "Spits from range 2",   hp: 4,  dmg: 2, move: 2, range: 2, color: ORANGE },
+  brute:  { side: "foe",  name: "THE ANCHOR", role: "Heavy · slides only 1", hp: 11, dmg: 3, move: 2, range: 1, color: MAGENTA, heavy: true },
+};
+const WAVES = [
+  { title: "WAVE I — FIRST TILT", walls: [[3,2],[4,4],[6,1]], spikes: [[5,3],[2,5]],
+    foes: [["husk",6,2],["husk",6,5],["husk",7,3]] },
+  { title: "WAVE II — CROSSWINDS", walls: [[2,2],[5,2],[3,5],[6,5]], spikes: [[4,3],[1,4],[6,3]],
+    foes: [["husk",7,1],["husk",7,5],["spitter",6,0],["spitter",6,6]] },
+  { title: "WAVE III — THE ANCHOR", walls: [[3,1],[3,5],[5,3]], spikes: [[4,2],[4,4],[2,3],[6,3]],
+    foes: [["brute",6,3],["husk",7,1],["husk",7,5],["spitter",7,3]] },
+];
+const HERO_START = [["knight",1,3],["archer",0,1],["mage",0,5]];
+
+/* ---------- state ---------- */
+let S = null;
+function freshState() {
+  return {
+    wave: 0, round: 1, gravIdx: 0, phase: "title", // title|player|anim|over
+    units: [], walls: new Set(), spikes: new Set(),
+    sel: null, hover: null, hoverUnit: null, moved: false,
+    coach: 0, banner: null, log: [], shake: 0, time: 0,
+    particles: [], floaters: [], trails: [], won: false, kills: 0,
+  };
+}
+let uid = 1;
+function makeUnit(kind, x, y) {
+  const k = KINDS[kind];
+  return { id: uid++, kind, side: k.side, name: k.name, x, y, px: tileCX(x), py: tileCY(y),
+           hp: k.hp, maxhp: k.hp, dmg: k.dmg, move: k.move, range: k.range,
+           color: k.color, acted: false, flash: 0, dead: false, face: k.side === "hero" ? 1 : -1,
+           intent: null, bob: rnd() * 6.28 };
+}
+function setupWave(n, keepHeroes) {
+  const w = WAVES[n];
+  S.wave = n; S.walls = new Set(w.walls.map(p => key(p[0], p[1])));
+  S.spikes = new Set(w.spikes.map(p => key(p[0], p[1])));
+  const heroes = keepHeroes && S.units.filter(u => u.side === "hero" && !u.dead);
+  S.units = [];
+  if (heroes && heroes.length) {
+    heroes.forEach((h, i) => { h.x = HERO_START[i][1]; h.y = HERO_START[i][2];
+      h.px = tileCX(h.x); h.py = tileCY(h.y); h.acted = false;
+      h.hp = Math.min(h.maxhp, h.hp + 3); S.units.push(h); });
+  } else {
+    for (const [kind, x, y] of HERO_START) S.units.push(makeUnit(kind, x, y));
+  }
+  for (const [kind, x, y] of w.foes) S.units.push(makeUnit(kind, x, y));
+  S.sel = null; S.moved = false; S.round = 1; S.gravIdx = 0;
+  computeIntents();
+}
+function unitAt(x, y) { return S.units.find(u => !u.dead && u.x === x && u.y === y) || null; }
+function blocked(x, y, ignore) {
+  if (!inBoard(x, y) || S.walls.has(key(x, y))) return true;
+  const u = unitAt(x, y); return !!(u && u !== ignore);
+}
+function log(msg) { S.log.unshift(msg); S.log = S.log.slice(0, 5); }
+
+/* ---------- movement / planning ---------- */
+function reachable(u) {
+  const dist = new Map([[key(u.x, u.y), 0]]), prev = new Map(), q = [[u.x, u.y]];
+  while (q.length) {
+    const [x, y] = q.shift(), d = dist.get(key(x, y));
+    if (d >= u.move) continue;
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (blocked(nx, ny, u) || dist.has(key(nx, ny))) continue;
+      dist.set(key(nx, ny), d + 1); prev.set(key(nx, ny), [x, y]); q.push([nx, ny]);
+    }
+  }
+  return { dist, prev };
+}
+function pathTo(u, tx, ty) {
+  const { dist, prev } = reachable(u);
+  if (!dist.has(key(tx, ty))) return null;
+  const path = [[tx, ty]]; let cur = [tx, ty];
+  while (!(cur[0] === u.x && cur[1] === u.y)) { cur = prev.get(key(cur[0], cur[1])); path.unshift(cur); }
+  return path;
+}
+/* Where gravity (next pulse) would carry a unit standing at x,y. */
+function slideDest(u, x, y, dir) {
+  let cx = x, cy = y, steps = 0;
+  const cap = KINDS[u.kind].heavy ? 1 : 99;
+  while (steps < cap) {
+    const nx = cx + dir.dx, ny = cy + dir.dy;
+    if (blocked(nx, ny, u)) break;
+    cx = nx; cy = ny; steps++;
+  }
+  return { x: cx, y: cy, steps };
+}
+/* Enemy plan: walk toward nearest hero, strike if in range.
+   The SAME plan drives both the telegraph and the execution. */
+function planFoe(u) {
+  const heroes = S.units.filter(h => h.side === "hero" && !h.dead);
+  if (!heroes.length) return null;
+  let target = heroes[0], best = 1e9;
+  for (const h of heroes) { const d = manhattan(u, h); if (d < best) { best = d; target = h; } }
+  const { dist } = reachable(u);
+  let dest = { x: u.x, y: u.y }, score = 1e9;
+  for (const k of dist.keys()) {
+    const [x, y] = k.split(",").map(Number);
+    const d = Math.abs(x - target.x) + Math.abs(y - target.y);
+    const want = u.range > 1 ? Math.abs(d - u.range) : d;
+    const s = want * 10 + (S.spikes.has(k) ? 25 : 0) + dist.get(k) * 0.1;
+    if (s < score) { score = s; dest = { x, y }; }
+  }
+  const dAfter = Math.abs(dest.x - target.x) + Math.abs(dest.y - target.y);
+  const willHit = dAfter <= u.range && dAfter > 0;
+  return { dest, target, willHit, dmg: willHit ? u.dmg : 0 };
+}
+function computeIntents() {
+  for (const u of S.units) if (u.side === "foe" && !u.dead) u.intent = planFoe(u);
+}
+/* ---------- juice: particles, floaters, sound ---------- */
+function burst(x, y, color, n, speed) {
+  for (let i = 0; i < (n || 14); i++) {
+    const a = rnd() * 6.283, v = (speed || 130) * (0.35 + rnd() * 0.85);
+    S.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60,
+      life: 0.45 + rnd() * 0.4, t: 0, color, r: 2 + rnd() * 3.4 });
+  }
+}
+function floater(x, y, text, color, big) {
+  S.floaters.push({ x, y, text, color: color || INK, t: 0, big: !!big });
+}
+let AC = null;
+function beep(freq, dur, type, gain) {
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || "triangle"; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain || 0.06, AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + (dur || 0.12));
+    o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime + (dur || 0.12));
+  } catch (e) { /* audio is optional */ }
+}
+const sfx = {
+  select: () => beep(660, 0.07), move: () => beep(440, 0.08),
+  hit: () => { beep(150, 0.16, "square", 0.08); beep(90, 0.2, "sawtooth", 0.05); },
+  die: () => beep(220, 0.35, "sawtooth", 0.06),
+  grav: () => { beep(110, 0.5, "sine", 0.1); beep(165, 0.5, "sine", 0.06); },
+  win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.22), i * 130)),
+};
+
+/* ---------- animation queue ---------- */
+let anims = [];
+function tween(dur, fn) { return new Promise(res => anims.push({ t: 0, dur, fn, res })); }
+function stepAnims(dt) {
+  for (const a of anims) { a.t += dt; a.fn(Math.min(1, a.t / a.dur)); }
+  const done = anims.filter(a => a.t >= a.dur);
+  anims = anims.filter(a => a.t < a.dur);
+  done.forEach(a => a.res());
+}
+async function glide(u, tx, ty, dur) {
+  const sx = u.px, sy = u.py, ex = tileCX(tx), ey = tileCY(ty);
+  u.face = ex >= sx ? 1 : -1;
+  await tween(dur || 0.28, t => {
+    const e = 1 - Math.pow(1 - t, 3);
+    u.px = sx + (ex - sx) * e; u.py = sy + (ey - sy) * e - Math.sin(t * Math.PI) * 7;
+  });
+  u.x = tx; u.y = ty; u.px = ex; u.py = ey;
+}
+async function walkPath(u, path) {
+  for (let i = 1; i < path.length; i++) {
+    await glide(u, path[i][0], path[i][1], 0.13);
+    burst(u.px, u.py + 26, "#C9B48A", 3, 45);
+  }
+}
+function hurt(u, dmg, cause) {
+  if (u.dead || dmg <= 0) return;
+  u.hp -= dmg; u.flash = 0.28;
+  floater(u.px, u.py - 52, "-" + dmg + (cause ? " " + cause : ""), RED, dmg >= 3);
+  burst(u.px, u.py - 8, u.color, 12, 150);
+  if (u.hp <= 0) {
+    u.dead = true; S.shake = Math.max(S.shake, 7); sfx.die();
+    burst(u.px, u.py - 10, u.color, 30, 220);
+    floater(u.px, u.py - 78, u.name + " FALLS", INK, true);
+    if (u.side === "foe") S.kills++;
+    log(u.name + " falls.");
+  }
+}
+function spikeCheck(u) {
+  if (!u.dead && S.spikes.has(key(u.x, u.y))) {
+    hurt(u, 2, "SPIKES"); log(u.name + " lands on spikes (-2).");
+  }
+}
+
+/* ---------- combat ---------- */
+async function heroAttack(hero, foe) {
+  S.phase = "anim";
+  hero.face = foe.x >= hero.x ? 1 : -1;
+  const ox = hero.px;
+  await tween(0.12, t => { hero.px = ox + hero.face * 16 * Math.sin(t * Math.PI); });
+  hero.px = ox; S.shake = Math.max(S.shake, 5); sfx.hit();
+  hurt(foe, hero.dmg);
+  log(hero.name + " hits " + foe.name + " for " + hero.dmg + ".");
+  if (KINDS[hero.kind].splash) {
+    for (const other of S.units.filter(o => o.side === "foe" && !o.dead && o !== foe && manhattan(o, foe) === 1)) {
+      hurt(other, 1, "SPLASH"); log("Splash singes " + other.name + " (-1).");
+    }
+    burst(foe.px, foe.py - 10, PURPLE, 22, 190);
+  }
+  if (KINDS[hero.kind].push && !foe.dead) {
+    const dx = Math.sign(foe.x - hero.x), dy = Math.sign(foe.y - hero.y);
+    const nx = foe.x + dx, ny = foe.y + dy;
+    if (!blocked(nx, ny, foe)) {
+      await glide(foe, nx, ny, 0.2); spikeCheck(foe);
+      log(foe.name + " is shoved " + (dx > 0 ? "east" : dx < 0 ? "west" : dy > 0 ? "south" : "north") + ".");
+    } else {
+      hurt(foe, 1, "CRUSHED"); log(foe.name + " is crushed against the obstacle (-1).");
+    }
+  }
+  hero.acted = true; S.sel = null; S.moved = false;
+  computeIntents();
+  if (!checkEnd()) S.phase = "player";
+  if (S.coach === 2) S.coach = 3;
+}
+async function foeTurn() {
+  S.phase = "anim";
+  for (const foe of S.units.filter(u => u.side === "foe" && !u.dead)) {
+    const plan = planFoe(foe); if (!plan) break;
+    const path = pathTo(foe, plan.dest.x, plan.dest.y);
+    if (path && path.length > 1) await walkPath(foe, path);
+    spikeCheck(foe);
+    if (foe.dead) continue;
+    const d = manhattan(foe, plan.target);
+    if (!plan.target.dead && d <= foe.range && d > 0) {
+      foe.face = plan.target.x >= foe.x ? 1 : -1;
+      const ox = foe.px;
+      await tween(0.12, t => { foe.px = ox + foe.face * 15 * Math.sin(t * Math.PI); });
+      foe.px = ox; S.shake = Math.max(S.shake, 5); sfx.hit();
+      hurt(plan.target, foe.dmg);
+      log(foe.name + " strikes " + plan.target.name + " for " + foe.dmg + ".");
+    }
+    if (checkEnd()) return;
+  }
+  await gravityPulse();
+  if (checkEnd()) return;
+  S.round++;
+  for (const h of S.units) if (h.side === "hero") h.acted = false;
+  S.sel = null; S.moved = false; S.phase = "player";
+  computeIntents();
+  if (S.coach === 3) S.coach = 4;
+}
+async function gravityPulse() {
+  const dir = DIRS[S.gravIdx];
+  S.banner = { text: "GRAVITY TURNS " + dir.name + "  " + dir.arrow, t: 0, color: ORANGE };
+  sfx.grav(); S.shake = Math.max(S.shake, 4);
+  log("Gravity pulse: everything slides " + dir.name.toLowerCase() + ".");
+  await tween(0.55, () => {});
+  const order = S.units.filter(u => !u.dead).slice()
+    .sort((a, b) => (b.x * dir.dx + b.y * dir.dy) - (a.x * dir.dx + a.y * dir.dy));
+  for (const u of order) {
+    if (u.dead) continue;
+    const dest = slideDest(u, u.x, u.y, dir);
+    if (dest.steps > 0) {
+      S.trails.push({ x1: u.px, y1: u.py, x2: tileCX(dest.x), y2: tileCY(dest.y), t: 0, color: u.color });
+      await glide(u, dest.x, dest.y, 0.16 + dest.steps * 0.07);
+      burst(u.px, u.py + 24, "#C9B48A", 8, 80);
+    }
+    spikeCheck(u);
+  }
+  S.gravIdx = (S.gravIdx + 1) % 4;
+  computeIntents();
+}
+function checkEnd() {
+  const heroesAlive = S.units.some(u => u.side === "hero" && !u.dead);
+  const foesAlive = S.units.some(u => u.side === "foe" && !u.dead);
+  if (!heroesAlive) { S.phase = "over"; S.won = false; return true; }
+  if (!foesAlive) {
+    if (S.wave >= WAVES.length - 1) { S.phase = "over"; S.won = true; sfx.win(); }
+    else {
+      S.banner = { text: WAVES[S.wave].title.split("—")[0] + "CLEARED · heroes mend +3", t: 0, color: GREEN };
+      log("Wave cleared. Heroes mend +3 HP.");
+      setupWave(S.wave + 1, true); S.phase = "player";
+    }
+    return true;
+  }
+  return false;
+}
+/* ---------- drawing helpers ---------- */
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function text(str, x, y, font, color, align) {
+  ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align || "left";
+  ctx.textBaseline = "alphabetic"; ctx.fillText(str, x, y);
+}
+const SERIF = 'Georgia, "Times New Roman", serif';
+const SANS = 'Helvetica, Arial, sans-serif';
+let buttons = [];
+function button(id, x, y, w, h, label, fill, fg, enabled) {
+  buttons.push({ id, x, y, w, h, enabled });
+  ctx.save(); ctx.globalAlpha = enabled ? 1 : 0.38;
+  rr(x, y, w, h, 8); ctx.fillStyle = fill; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
+  text(label, x + w / 2, y + h / 2 + 6, "bold 17px " + SANS, fg, "center");
+  ctx.restore();
+}
+
+/* ---------- unit sprites (procedural, ink-and-cloak style) ---------- */
+function drawUnit(u) {
+  const bobY = Math.sin(S.time * 2.4 + u.bob) * 2;
+  const x = u.px, y = u.py + bobY, f = u.face;
+  ctx.save();
+  if (u.acted && u.side === "hero") ctx.globalAlpha = 0.55;
+  // shadow
+  ctx.fillStyle = "rgba(16,15,15,0.22)";
+  ctx.beginPath(); ctx.ellipse(u.px, u.py + 30, 24, 8, 0, 0, 6.283); ctx.fill();
+  const big = u.kind === "brute" ? 1.35 : 1;
+  ctx.translate(x, y); ctx.scale(f * big, big);
+  ctx.lineWidth = 2.6; ctx.strokeStyle = INK; ctx.lineJoin = "round";
+  const cloak = u.flash > 0 ? "#FFFFFF" : u.color;
+  // cloak / body
+  ctx.fillStyle = cloak;
+  ctx.beginPath();
+  ctx.moveTo(-17, 28); ctx.quadraticCurveTo(-19, -6, -9, -16);
+  ctx.lineTo(10, -16); ctx.quadraticCurveTo(19, -4, 17, 28);
+  ctx.quadraticCurveTo(0, 33, -17, 28); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // belt
+  ctx.fillStyle = "rgba(16,15,15,0.35)"; ctx.fillRect(-14, 8, 28, 5);
+  // head
+  ctx.fillStyle = u.flash > 0 ? "#FFFFFF" : (u.side === "hero" ? "#F2C894" : "#D8C9A8");
+  ctx.beginPath(); ctx.arc(1, -24, 11, 0, 6.283); ctx.fill(); ctx.stroke();
+  if (u.kind === "knight") {
+    ctx.fillStyle = "#B7B5AC"; // steel helm
+    ctx.beginPath(); ctx.arc(1, -26, 12, Math.PI, 0); ctx.lineTo(13, -18); ctx.lineTo(-11, -18);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = RED; ctx.lineWidth = 5; // plume
+    ctx.beginPath(); ctx.moveTo(-2, -38); ctx.quadraticCurveTo(-16, -34, -18, -22); ctx.stroke();
+    ctx.lineWidth = 2.6; ctx.strokeStyle = INK;
+    ctx.fillStyle = "#E6E4D9"; // shield
+    rr(12, -8, 17, 26, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = BLUE; ctx.fillRect(18.5, -4, 4, 18); ctx.fillRect(14, 3, 13, 4);
+    ctx.strokeStyle = "#8A8A80"; ctx.lineWidth = 4; // sword
+    ctx.beginPath(); ctx.moveTo(-14, 2); ctx.lineTo(-27, -16); ctx.stroke();
+  } else if (u.kind === "archer") {
+    ctx.fillStyle = cloak; // hood
+    ctx.beginPath(); ctx.arc(0, -25, 13, Math.PI * 0.95, Math.PI * 2.05);
+    ctx.quadraticCurveTo(14, -14, 8, -13); ctx.lineTo(-9, -13);
+    ctx.quadraticCurveTo(-14, -16, -13, -25); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#3E4A1E"; // shadowed face under hood
+    ctx.beginPath(); ctx.ellipse(2, -22, 8, 9, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = "#FFD75E";
+    ctx.beginPath(); ctx.arc(5, -23, 1.8, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.arc(-2, -23, 1.8, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = "#7A4A21"; ctx.lineWidth = 4; ctx.lineCap = "round"; // bow
+    ctx.beginPath(); ctx.arc(18, -4, 23, -1.3, 1.3); ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
+    const btx = 18 + 23 * Math.cos(-1.3), bty = -4 + 23 * Math.sin(-1.3);
+    const bbx = 18 + 23 * Math.cos(1.3), bby = -4 + 23 * Math.sin(1.3);
+    ctx.beginPath(); ctx.moveTo(btx, bty); ctx.lineTo(14, -4); ctx.lineTo(bbx, bby); ctx.stroke();
+    ctx.strokeStyle = "#8A8A80"; ctx.lineWidth = 2.6; // nocked arrow
+    ctx.beginPath(); ctx.moveTo(12, -4); ctx.lineTo(38, -4); ctx.stroke();
+    ctx.fillStyle = RED;
+    ctx.beginPath(); ctx.moveTo(38, -4); ctx.lineTo(31, -8); ctx.lineTo(31, 0); ctx.closePath(); ctx.fill();
+  } else if (u.kind === "mage") {
+    ctx.fillStyle = cloak; // pointed hat
+    ctx.beginPath(); ctx.moveTo(-13, -30); ctx.lineTo(16, -30); ctx.lineTo(-4, -56);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = YELLOW; ctx.beginPath(); ctx.arc(-4, -56, 4, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#7A4A21"; ctx.lineWidth = 3.6; // staff
+    ctx.beginPath(); ctx.moveTo(17, 26); ctx.lineTo(21, -26); ctx.stroke();
+    ctx.fillStyle = CYAN; ctx.beginPath(); ctx.arc(21, -31, 7, 0, 6.283); ctx.fill(); ctx.stroke();
+  } else if (u.kind === "husk") {
+    // curved horns sweeping outward, bone-white
+    ctx.strokeStyle = "#E6E4D9"; ctx.lineWidth = 6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-7, -30); ctx.quadraticCurveTo(-24, -34, -26, -18); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(9, -30); ctx.quadraticCurveTo(25, -34, 27, -18); ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-7, -30); ctx.quadraticCurveTo(-24, -34, -26, -18); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(9, -30); ctx.quadraticCurveTo(25, -34, 27, -18); ctx.stroke();
+    // snarling mouth with fangs
+    ctx.fillStyle = "#5A1610";
+    ctx.beginPath(); ctx.ellipse(1, -16, 7, 4.4, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = "#FFFCF0";
+    for (const fx of [-4, 1, 6]) {
+      ctx.beginPath(); ctx.moveTo(fx - 2, -19); ctx.lineTo(fx, -13.5); ctx.lineTo(fx + 2, -19);
+      ctx.closePath(); ctx.fill();
+    }
+    // torn cloak stripes + claws
+    ctx.strokeStyle = "rgba(16,15,15,0.4)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-12, 2); ctx.lineTo(12, 10); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-12, 14); ctx.lineTo(12, 22); ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.moveTo(s * 16, 12 + i * 5); ctx.lineTo(s * 27, 9 + i * 6); ctx.stroke();
+    }
+  } else if (u.kind === "spitter") {
+    ctx.fillStyle = u.flash > 0 ? "#FFFFFF" : "#E8A13A"; // throat sac
+    ctx.beginPath(); ctx.ellipse(4, -4, 12, 14, 0, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = GREEN; // acid bubbles in sac
+    for (const [bx2, by2, br] of [[0, -10, 3], [8, -2, 4], [1, 4, 2.6]]) {
+      ctx.beginPath(); ctx.arc(bx2, by2, br, 0, 6.283); ctx.fill();
+    }
+    ctx.fillStyle = INK; // open mouth
+    ctx.beginPath(); ctx.ellipse(8, -23, 6, 8, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = GREEN;
+    ctx.beginPath(); ctx.arc(8, -20, 3.2, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.6; // eye stalks
+    ctx.beginPath(); ctx.moveTo(-4, -32); ctx.lineTo(-9, -42); ctx.stroke();
+    ctx.fillStyle = "#FFD75E";
+    ctx.beginPath(); ctx.arc(-9, -44, 4, 0, 6.283); ctx.fill(); ctx.stroke();
+  } else if (u.kind === "brute") {
+    // great anchor carried on the shoulder, clear of the body
+    ctx.strokeStyle = "#3A3A34"; ctx.lineWidth = 6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-24, -44); ctx.lineTo(-24, 16); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-36, -30); ctx.lineTo(-12, -30); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-24, 6, 15, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+    ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.arc(-24, -52, 7, 0, 6.283); ctx.stroke();
+    ctx.lineWidth = 2.6; ctx.strokeStyle = INK;
+    ctx.fillStyle = "#B7B5AC"; // iron brow + jaw guard
+    ctx.fillRect(-11, -35, 26, 8); ctx.strokeRect(-11, -35, 26, 8);
+    ctx.fillStyle = "#8E8B80"; ctx.fillRect(-8, -14, 20, 6); ctx.strokeRect(-8, -14, 20, 6);
+  }
+  // eyes
+  ctx.fillStyle = u.side === "hero" ? INK : "#FFD75E";
+  ctx.beginPath(); ctx.arc(5, -24, u.side === "hero" ? 2.1 : 2.9, 0, 6.283); ctx.fill();
+  if (u.kind !== "spitter") { ctx.beginPath(); ctx.arc(-3, -24, u.side === "hero" ? 2.1 : 2.9, 0, 6.283); ctx.fill(); }
+  if (u.side === "foe") { // angry brows
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-7, -30); ctx.lineTo(-1, -27); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(9, -30); ctx.lineTo(3, -27); ctx.stroke();
+  }
+  ctx.restore();
+  // HP bar + number
+  const bw = 46, bx = u.px - bw / 2, by = u.py - 58 * (u.kind === "brute" ? 1.3 : 1);
+  ctx.fillStyle = "rgba(255,252,240,0.92)"; rr(bx - 2, by - 2, bw + 4, 11, 4); ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = u.hp / u.maxhp > 0.4 ? GREEN : RED;
+  if (u.hp > 0) ctx.fillRect(bx, by, bw * Math.max(0, u.hp / u.maxhp), 7);
+  ctx.fillStyle = "rgba(255,252,240,0.95)"; rr(u.px - 17, by - 3, 34, 13, 6); ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.stroke();
+  text(u.hp + "/" + u.maxhp, u.px, by + 7, "bold 10px " + SANS, INK, "center");
+  if (u.acted && u.side === "hero") { // done check
+    ctx.strokeStyle = GREEN; ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.moveTo(u.px - 26, u.py - 34); ctx.lineTo(u.px - 20, u.py - 27);
+    ctx.lineTo(u.px - 9, u.py - 41); ctx.stroke();
+  }
+  // intent badge
+  if (u.side === "foe" && u.intent && u.intent.willHit && S.phase !== "title") {
+    const ix = u.px + 26, iy = u.py - 44;
+    ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(ix, iy, 12, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = PAPER; ctx.lineWidth = 2; ctx.stroke();
+    text("!" + u.intent.dmg, ix, iy + 5, "bold 13px " + SANS, PAPER, "center");
+  }
+}
+/* ---------- board + previews ---------- */
+function drawBoard() {
+  const dir = DIRS[S.gravIdx];
+  // frame
+  ctx.fillStyle = INK; rr(BX - 14, BY - 14, COLS * TILE + 28, ROWS * TILE + 28, 10); ctx.fill();
+  ctx.fillStyle = "#3A352C"; rr(BX - 8, BY - 8, COLS * TILE + 16, ROWS * TILE + 16, 7); ctx.fill();
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const px = BX + x * TILE, py = BY + y * TILE;
+    ctx.fillStyle = (x + y) % 2 ? "#EFE3C8" : "#F7EED6";
+    ctx.fillRect(px, py, TILE, TILE);
+    ctx.strokeStyle = "rgba(122,90,40,0.25)"; ctx.lineWidth = 1;
+    ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
+    // deterministic ground dressing: pebbles, tufts, cracks
+    const hsh = (x * 31 + y * 57) % 11;
+    ctx.save();
+    if (hsh === 3) {
+      ctx.strokeStyle = "rgba(102,128,11,0.55)"; ctx.lineWidth = 2; ctx.lineCap = "round";
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath(); ctx.moveTo(px + 14 + i * 5, py + 66);
+        ctx.quadraticCurveTo(px + 12 + i * 5, py + 54, px + 9 + i * 6, py + 50); ctx.stroke();
+      }
+    } else if (hsh === 7) {
+      ctx.fillStyle = "rgba(122,90,40,0.35)";
+      ctx.beginPath(); ctx.ellipse(px + 56, py + 60, 7, 4, 0.4, 0, 6.283); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(px + 66, py + 52, 4.5, 3, -0.3, 0, 6.283); ctx.fill();
+    } else if (hsh === 9) {
+      ctx.strokeStyle = "rgba(122,90,40,0.4)"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(px + 10, py + 18); ctx.lineTo(px + 26, py + 28);
+      ctx.lineTo(px + 22, py + 40); ctx.stroke();
+    }
+    ctx.restore();
+    if (S.spikes.has(key(x, y))) {
+      ctx.fillStyle = "#4A4238"; ctx.fillRect(px + 3, py + 3, TILE - 6, TILE - 6);
+      ctx.fillStyle = "#C9C9BE"; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        const sx = px + 14 + i * 25, sy = py + 58 - j * 4;
+        ctx.beginPath(); ctx.moveTo(sx - 9, py + 64); ctx.lineTo(sx, py + 22 + j * 7);
+        ctx.lineTo(sx + 9, py + 64); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      text("SPIKES -2", px + TILE / 2, py + 16, "bold 10px " + SANS, "#E8D9B0", "center");
+    }
+    if (S.walls.has(key(x, y))) {
+      ctx.fillStyle = "#8E8B80"; rr(px + 5, py + 8, TILE - 10, TILE - 13, 6); ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.fillStyle = "#A9A69A"; rr(px + 5, py + 8, TILE - 10, 20, 6); ctx.fill();
+      ctx.strokeStyle = "rgba(16,15,15,0.45)"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(px + 14, py + 40); ctx.lineTo(px + 34, py + 52);
+      ctx.lineTo(px + 30, py + 64); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px + 52, py + 34); ctx.lineTo(px + 44, py + 50); ctx.stroke();
+      text("ANCHOR", px + TILE / 2, py + 23, "bold 10px " + SANS, "#3A352C", "center");
+    }
+  }
+  // gravity chevrons on the pull edge
+  ctx.save(); ctx.fillStyle = ORANGE;
+  const pulse = 0.55 + 0.45 * Math.sin(S.time * 4);
+  ctx.globalAlpha = pulse;
+  for (let i = 0; i < (dir.dy ? COLS : ROWS); i++) {
+    let cx, cy;
+    if (dir.dy === 1) { cx = tileCX(i); cy = BY + ROWS * TILE + 22; }
+    else if (dir.dy === -1) { cx = tileCX(i); cy = BY - 22; }
+    else if (dir.dx === -1) { cx = BX - 24; cy = tileCY(i); }
+    else { cx = BX + COLS * TILE + 24; cy = tileCY(i); }
+    text(dir.arrow, cx, cy + 7, "bold 20px " + SANS, ORANGE, "center");
+  }
+  ctx.restore();
+  if (S.phase === "title") return;
+  // enemy intent target tiles
+  for (const u of S.units) {
+    if (u.side !== "foe" || u.dead || !u.intent || !u.intent.willHit) continue;
+    const t = u.intent.target;
+    ctx.save();
+    ctx.fillStyle = "rgba(175,48,41,0.20)";
+    ctx.fillRect(BX + t.x * TILE + 3, BY + t.y * TILE + 3, TILE - 6, TILE - 6);
+    ctx.strokeStyle = RED; ctx.lineWidth = 2.4; ctx.setLineDash([7, 5]);
+    ctx.strokeRect(BX + t.x * TILE + 4, BY + t.y * TILE + 4, TILE - 8, TILE - 8);
+    ctx.restore();
+  }
+  // hovered foe: show its planned destination
+  const hu = S.hoverUnit;
+  if (hu && hu.side === "foe" && hu.intent) {
+    const d = hu.intent.dest;
+    ctx.strokeStyle = RED; ctx.lineWidth = 3;
+    ctx.strokeRect(BX + d.x * TILE + 7, BY + d.y * TILE + 7, TILE - 14, TILE - 14);
+    ctx.save(); ctx.globalAlpha = 0.45; drawUnitGhost(hu, tileCX(d.x), tileCY(d.y)); ctx.restore();
+    text("intent", tileCX(d.x), tileCY(d.y) + 46, "bold 12px " + SANS, RED, "center");
+  }
+  // selected hero ranges
+  const sel = S.sel;
+  if (sel && S.phase === "player" && !sel.acted) {
+    if (!S.moved) {
+      const { dist } = reachable(sel);
+      for (const k of dist.keys()) {
+        const [x, y] = k.split(",").map(Number);
+        if (x === sel.x && y === sel.y) continue;
+        ctx.fillStyle = "rgba(32,94,166,0.30)";
+        ctx.beginPath(); ctx.arc(tileCX(x), tileCY(y), 11, 0, 6.283); ctx.fill();
+        ctx.fillStyle = "#FFFCF0"; ctx.beginPath(); ctx.arc(tileCX(x), tileCY(y), 4, 0, 6.283); ctx.fill();
+        ctx.strokeStyle = BLUE; ctx.lineWidth = 2; ctx.stroke();
+        if (S.spikes.has(k)) text("-2", tileCX(x), tileCY(y) + 4, "bold 11px " + SANS, RED, "center");
+      }
+    }
+    for (const foe of S.units.filter(u => u.side === "foe" && !u.dead)) {
+      if (manhattan(sel, foe) <= sel.range) {
+        ctx.strokeStyle = RED; ctx.lineWidth = 3.4;
+        ctx.beginPath(); ctx.arc(foe.px, foe.py + 4, 34, 0, 6.283); ctx.stroke();
+        text("HIT -" + sel.dmg, foe.px, foe.py + 52, "bold 13px " + SANS, RED, "center");
+      }
+    }
+    // hover preview: path + post-gravity ghost
+    if (S.hover && !S.moved) {
+      const path = pathTo(sel, S.hover.x, S.hover.y);
+      if (path && path.length > 1) {
+        ctx.strokeStyle = BLUE; ctx.lineWidth = 4; ctx.setLineDash([2, 9]); ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(sel.px, sel.py);
+        for (const [x, y] of path.slice(1)) ctx.lineTo(tileCX(x), tileCY(y));
+        ctx.stroke(); ctx.setLineDash([]);
+        const dest = slideDest(sel, S.hover.x, S.hover.y, dir);
+        if (dest.steps > 0) {
+          ctx.strokeStyle = ORANGE; ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(tileCX(S.hover.x), tileCY(S.hover.y));
+          ctx.lineTo(tileCX(dest.x), tileCY(dest.y)); ctx.stroke();
+          ctx.save(); ctx.globalAlpha = 0.5; drawUnitGhost(sel, tileCX(dest.x), tileCY(dest.y)); ctx.restore();
+          ctx.strokeStyle = ORANGE; ctx.lineWidth = 3; ctx.setLineDash([6, 5]);
+          ctx.beginPath(); ctx.ellipse(tileCX(dest.x), tileCY(dest.y) + 28, 30, 11, 0, 0, 6.283); ctx.stroke();
+          ctx.setLineDash([]);
+          const danger = S.spikes.has(key(dest.x, dest.y));
+          text("gravity " + dir.arrow + (danger ? "  SPIKES -2!" : ""),
+               tileCX(dest.x), tileCY(dest.y) - 44, "bold 14px " + SANS, danger ? RED : ORANGE, "center");
+        }
+      }
+    }
+    // hover foe in range: push / splash preview
+    if (hu && hu.side === "foe" && manhattan(sel, hu) <= sel.range) {
+      if (KINDS[sel.kind].push) {
+        const dx = Math.sign(hu.x - sel.x), dy = Math.sign(hu.y - sel.y);
+        const nx = hu.x + dx, ny = hu.y + dy;
+        ctx.strokeStyle = ORANGE; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(hu.px, hu.py); ctx.lineTo(tileCX(nx), tileCY(ny)); ctx.stroke();
+        text(blocked(nx, ny, hu) ? "PUSH: CRUSHED -1 extra" :
+             (S.spikes.has(key(nx, ny)) ? "PUSH ONTO SPIKES -2!" : "PUSH"),
+             hu.px, hu.py - 72, "bold 14px " + SANS, ORANGE, "center");
+      }
+      if (KINDS[sel.kind].splash) {
+        for (const o of S.units.filter(u => u.side === "foe" && !u.dead && manhattan(u, hu) === 1)) {
+          ctx.strokeStyle = PURPLE; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(o.px, o.py + 4, 30, 0, 6.283); ctx.stroke();
+          text("SPLASH -1", o.px, o.py + 52, "bold 12px " + SANS, PURPLE, "center");
+        }
+      }
+    }
+  }
+  // slide trails
+  for (const tr of S.trails) {
+    ctx.save(); ctx.globalAlpha = Math.max(0, 0.55 - tr.t * 0.5);
+    ctx.strokeStyle = tr.color; ctx.lineWidth = 7; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1 + 18); ctx.lineTo(tr.x2, tr.y2 + 18); ctx.stroke();
+    ctx.restore();
+  }
+}
+function drawUnitGhost(u, gx, gy) {
+  ctx.save();
+  ctx.fillStyle = u.color;
+  ctx.beginPath(); ctx.ellipse(gx, gy + 6, 19, 26, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = "#F2C894";
+  ctx.beginPath(); ctx.arc(gx, gy - 24, 11, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.ellipse(gx, gy + 6, 19, 26, 0, 0, 6.283); ctx.stroke();
+  ctx.restore();
+}
+/* ---------- side panel ---------- */
+const COACH = [
+  "1 · Click SER BRAM, the blue knight.",
+  "2 · Blue dots are his move. Hover one: the orange ghost shows where gravity will carry him. Click to move.",
+  "3 · Red rings are attacks. Hover a foe to preview damage and the shove. Click to strike — or press WAIT.",
+  "4 · Red dashed tiles are enemy intent: exactly who gets hit, and for how much. Then press END TURN and watch gravity turn.",
+  "",
+];
+function drawPanel() {
+  const dir = DIRS[S.gravIdx];
+  ctx.fillStyle = PAPER; rr(PX, 30, 500, 660, 12); ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.stroke();
+  text("GRAVITY KNIGHTS", PX + 26, 78, "bold 34px " + SERIF, INK);
+  text("the world takes a turn, too", PX + 27, 104, "italic 16px " + SERIF, "#6B6250");
+  ctx.fillStyle = ORANGE; ctx.fillRect(PX + 26, 116, 448, 3);
+  text(WAVES[S.wave].title, PX + 26, 146, "bold 17px " + SANS, INK);
+  text("Round " + S.round + "   ·   Foes left " +
+       S.units.filter(u => u.side === "foe" && !u.dead).length,
+       PX + 474, 146, "15px " + SANS, "#6B6250", "right");
+  // gravity compass
+  rr(PX + 26, 162, 448, 74, 9); ctx.fillStyle = "#F2EAD8"; ctx.fill();
+  ctx.strokeStyle = "#C9B48A"; ctx.lineWidth = 1.6; ctx.stroke();
+  text("NEXT GRAVITY PULSE", PX + 42, 188, "bold 13px " + SANS, "#6B6250");
+  text(dir.name + " " + dir.arrow, PX + 42, 220, "bold 30px " + SERIF, ORANGE);
+  text("after foes act, EVERYONE slides", PX + 205, 190, "13.5px " + SANS, INK);
+  text(dir.name.toLowerCase() + " until stopped. Walls anchor,", PX + 205, 208, "13.5px " + SANS, INK);
+  text("spikes bite, then gravity rotates.", PX + 205, 226, "13.5px " + SANS, "#6B6250");
+  // hero roster
+  let ry = 252;
+  for (const h of S.units.filter(u => u.side === "hero")) {
+    const isSel = S.sel === h;
+    rr(PX + 26, ry, 448, 52, 8);
+    ctx.fillStyle = h.dead ? "#E4DDD0" : isSel ? "#EAF0F7" : "#FFFFFF"; ctx.fill();
+    ctx.strokeStyle = isSel ? BLUE : "#D8C9A8"; ctx.lineWidth = isSel ? 3 : 1.6; ctx.stroke();
+    ctx.fillStyle = h.color; ctx.beginPath(); ctx.arc(PX + 52, ry + 26, 15, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+    text(h.name, PX + 78, ry + 24, "bold 16px " + SANS, h.dead ? "#8A8172" : INK);
+    text(KINDS[h.kind].role + " · dmg " + h.dmg + " · move " + h.move,
+         PX + 78, ry + 43, "13px " + SANS, "#6B6250");
+    text(h.dead ? "FALLEN" : h.acted ? "done" : "HP " + h.hp + "/" + h.maxhp,
+         PX + 458, ry + 32, "bold 15px " + SANS, h.dead ? RED : h.acted ? GREEN : INK, "right");
+    ry += 60;
+  }
+  // inspector: hovered or selected unit
+  const focus = S.hoverUnit || S.sel;
+  rr(PX + 26, ry + 4, 448, 86, 8); ctx.fillStyle = "#100F0F"; ctx.fill();
+  if (focus) {
+    const k = KINDS[focus.kind];
+    text(focus.name + "  —  " + k.role, PX + 42, ry + 32, "bold 16px " + SANS, PAPER);
+    let line = "HP " + Math.max(0, focus.hp) + "/" + focus.maxhp + " · dmg " + focus.dmg +
+               " · move " + focus.move + " · range " + focus.range;
+    if (k.push) line += " · shoves foes 1 tile";
+    if (k.splash) line += " · splash -1 around target";
+    if (k.heavy) line += " · heavy: gravity moves it only 1";
+    text(line, PX + 42, ry + 56, "14px " + SANS, "#E8D9B0");
+    if (focus.side === "foe" && focus.intent) {
+      text(focus.intent.willHit
+        ? "INTENT: strikes " + focus.intent.target.name + " for " + focus.intent.dmg + " (red dashed tile)"
+        : "INTENT: advances toward " + focus.intent.target.name + ", no strike this round",
+        PX + 42, ry + 78, "bold 14px " + SANS, focus.intent.willHit ? "#F0A49C" : "#B9C9A8");
+    } else if (focus.side === "hero") {
+      const dest = slideDest(focus, focus.x, focus.y, dir);
+      text("If gravity pulsed now: slides " + dir.name.toLowerCase() + " " + dest.steps +
+           " tile" + (dest.steps === 1 ? "" : "s") +
+           (S.spikes.has(key(dest.x, dest.y)) ? " ONTO SPIKES -2!" : ""),
+           PX + 42, ry + 78, "bold 14px " + SANS, ORANGE);
+    }
+  } else {
+    text("Hover any unit to inspect it.", PX + 42, ry + 36, "15px " + SANS, PAPER);
+    text("Nothing is hidden: intents, damage and gravity are all previewed.",
+         PX + 42, ry + 60, "14px " + SANS, "#E8D9B0");
+  }
+  // buttons + log
+  const by = ry + 104;
+  const canAct = S.phase === "player";
+  button("wait", PX + 26, by, 140, 48, "WAIT", PAPER, INK, canAct && !!S.sel && !S.sel.acted);
+  button("end", PX + 182, by, 292, 48, "END TURN  " + dir.arrow + " gravity", ORANGE, PAPER, canAct);
+  let ly = by + 76;
+  for (const entry of S.log.slice(0, 3)) {
+    text("· " + entry, PX + 26, ly, "13.5px " + SANS, "#6B6250"); ly += 19;
+  }
+  text("Click select / move / attack · 1-3 pick hero · Space end turn · R restart",
+       PX + 26, 678, "12.5px " + SANS, "#8A8172");
+}
+/* ---------- overlays ---------- */
+function drawOverlays() {
+  if (S.banner && S.banner.t < 1.6) {
+    const a = S.banner.t < 0.15 ? S.banner.t / 0.15 : S.banner.t > 1.25 ? (1.6 - S.banner.t) / 0.35 : 1;
+    ctx.save(); ctx.globalAlpha = Math.max(0, a);
+    ctx.fillStyle = INK; rr(96, 300, 596, 76, 12); ctx.fill();
+    ctx.strokeStyle = S.banner.color; ctx.lineWidth = 3; ctx.stroke();
+    text(S.banner.text, 394, 348, "bold 30px " + SERIF, PAPER, "center");
+    ctx.restore();
+  }
+  if (S.phase === "player" && S.coach < 4 && S.wave === 0) {
+    ctx.fillStyle = INK; rr(64, 652, 624, 44, 9); ctx.fill();
+    ctx.strokeStyle = YELLOW; ctx.lineWidth = 2; ctx.stroke();
+    wrapText(COACH[S.coach], 82, 672, 592, 15, PAPER);
+  }
+  if (S.phase === "title") {
+    ctx.fillStyle = "rgba(16,15,15,0.45)"; ctx.fillRect(0, 0, W, H);
+    rr(110, 96, 580, 528, 14); ctx.fillStyle = PAPER; ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.stroke();
+    text("GRAVITY", 400, 182, "bold 64px " + SERIF, INK, "center");
+    text("KNIGHTS", 400, 244, "bold 64px " + SERIF, ORANGE, "center");
+    ctx.fillStyle = INK; ctx.fillRect(250, 264, 300, 3);
+    const lines = [
+      "A turn-based tactics duel where the",
+      "battlefield itself takes a turn.",
+      "",
+      "Move and strike with three heroes. Foes",
+      "telegraph every blow. Then gravity turns",
+      "clockwise — and EVERYONE slides.",
+      "",
+      "Shove foes onto spikes. Anchor behind",
+      "walls. Read the orange ghost before you",
+      "commit. Clear three waves.",
+    ];
+    lines.forEach((l, i) => text(l, 400, 300 + i * 23, "17px " + SERIF, INK, "center"));
+    button("start", 270, 548, 260, 54, "BEGIN THE TILT", ORANGE, PAPER, true);
+  }
+  if (S.phase === "over") {
+    ctx.fillStyle = "rgba(16,15,15,0.55)"; ctx.fillRect(0, 0, W, H);
+    rr(300, 190, 680, 320, 14); ctx.fillStyle = PAPER; ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.stroke();
+    text(S.won ? "THE FIELD RESTS" : "THE KNIGHTS FALL", 640, 280,
+         "bold 48px " + SERIF, S.won ? GREEN : RED, "center");
+    const hpLeft = S.units.filter(u => u.side === "hero").reduce((s, u) => s + Math.max(0, u.hp), 0);
+    text(S.won ? "Three waves cleared. Gravity, mastered." : "Gravity is patient. So are the husks.",
+         640, 326, "italic 19px " + SERIF, INK, "center");
+    text("Foes felled " + S.kills + "   ·   Hero HP remaining " + hpLeft +
+         "   ·   Wave " + (S.wave + 1) + " of 3", 640, 372, "17px " + SANS, INK, "center");
+    button("again", 500, 408, 280, 54, "PLAY AGAIN (R)", ORANGE, PAPER, true);
+  }
+}
+function wrapText(str, x, y, maxW, size, color) {
+  ctx.font = "bold " + size + "px " + SANS;
+  const words = str.split(" "); let line = "", ly = y;
+  for (const w of words) {
+    if (ctx.measureText(line + w).width > maxW && line) {
+      text(line, x, ly, "bold " + size + "px " + SANS, color); line = ""; ly += size + 4;
+    }
+    line += w + " ";
+  }
+  text(line.trim(), x, ly, "bold " + size + "px " + SANS, color);
+}
+/* ---------- input ---------- */
+function canvasPos(ev) {
+  const r = cv.getBoundingClientRect();
+  return { x: (ev.clientX - r.left) * W / r.width, y: (ev.clientY - r.top) * H / r.height };
+}
+function tileAtPos(p) {
+  const x = Math.floor((p.x - BX) / TILE), y = Math.floor((p.y - BY) / TILE);
+  return inBoard(x, y) ? { x, y } : null;
+}
+cv.addEventListener("mousemove", ev => {
+  const p = canvasPos(ev); S.hover = tileAtPos(p);
+  S.hoverUnit = S.hover ? unitAt(S.hover.x, S.hover.y) : null;
+});
+cv.addEventListener("click", async ev => {
+  const p = canvasPos(ev);
+  for (const b of buttons) {
+    if (b.enabled && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
+      if (b.id === "start") { S.phase = "player"; sfx.select(); }
+      if (b.id === "again") restart();
+      if (b.id === "end" && S.phase === "player") { if (S.coach === 3) S.coach = 4; foeTurn(); }
+      if (b.id === "wait" && S.sel) {
+        S.sel.acted = true; log(S.sel.name + " holds position."); S.sel = null; S.moved = false;
+        if (S.coach === 2) S.coach = 3;
+      }
+      return;
+    }
+  }
+  if (S.phase !== "player") return;
+  const t = tileAtPos(p); if (!t) return;
+  const clicked = unitAt(t.x, t.y);
+  if (clicked && clicked.side === "hero" && !clicked.acted) {
+    S.sel = clicked; S.moved = false; sfx.select();
+    if (S.coach === 0) S.coach = 1;
+    return;
+  }
+  const sel = S.sel; if (!sel || sel.acted) return;
+  if (clicked && clicked.side === "foe" && manhattan(sel, clicked) <= sel.range) {
+    heroAttack(sel, clicked); return;
+  }
+  if (!S.moved) {
+    const path = pathTo(sel, t.x, t.y);
+    if (path && path.length > 1) {
+      S.phase = "anim"; sfx.move();
+      await walkPath(sel, path);
+      spikeCheck(sel); S.moved = true;
+      computeIntents();
+      if (!checkEnd()) S.phase = "player";
+      if (S.coach === 1) S.coach = 2;
+    }
+  }
+});
+window.addEventListener("keydown", ev => {
+  if (ev.key === "r" || ev.key === "R") restart();
+  if (S.phase === "title" && (ev.key === " " || ev.key === "Enter")) S.phase = "player";
+  if (S.phase !== "player") return;
+  if (ev.key === " " || ev.key === "Enter") { ev.preventDefault(); foeTurn(); }
+  if (ev.key === "Escape") { S.sel = null; S.moved = false; }
+  const idx = ["1", "2", "3"].indexOf(ev.key);
+  if (idx >= 0) {
+    const h = S.units.filter(u => u.side === "hero")[idx];
+    if (h && !h.dead && !h.acted) { S.sel = h; S.moved = false; sfx.select(); }
+  }
+});
+function restart() {
+  const coachDone = S && S.coach >= 4;
+  S = freshState(); anims = []; setupWave(0, false);
+  S.phase = "player"; S.coach = coachDone ? 4 : 0;
+  log("Wave I. Gravity will pull SOUTH first.");
+}
+/* ---------- main loop ---------- */
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  S.time += dt; stepAnims(dt);
+  for (const u of S.units) if (u.flash > 0) u.flash -= dt;
+  if (S.banner) S.banner.t += dt;
+  S.trails = S.trails.filter(tr => (tr.t += dt) < 1.1);
+  S.particles = S.particles.filter(p => (p.t += dt) < p.life);
+  for (const p of S.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt; }
+  S.floaters = S.floaters.filter(f => (f.t += dt) < 1.15);
+  buttons = [];
+  ctx.save();
+  if (S.shake > 0.2) {
+    ctx.translate((rnd() - 0.5) * S.shake, (rnd() - 0.5) * S.shake);
+    S.shake *= Math.pow(0.001, dt);
+  } else S.shake = 0;
+  // backdrop: warm paper desk with ruled margin
+  ctx.fillStyle = "#EFE6D2"; ctx.fillRect(-20, -20, W + 40, H + 40);
+  ctx.fillStyle = "#E7DCC2";
+  for (let i = 0; i < 14; i++) ctx.fillRect(-20, i * 54, W + 40, 2);
+  text("GRAVITY KNIGHTS", 64, 62, "bold 30px " + SERIF, INK);
+  text(WAVES[S.wave].title + "  ·  round " + S.round, 66, 88, "15px " + SANS, "#6B6250");
+  drawBoard();
+  const sorted = S.units.filter(u => !u.dead).slice().sort((a, b) => a.py - b.py);
+  for (const u of sorted) drawUnit(u);
+  if (S.sel && S.phase === "player") {
+    ctx.strokeStyle = BLUE; ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.ellipse(S.sel.px, S.sel.py + 30, 30, 11, 0, 0, 6.283); ctx.stroke();
+  }
+  for (const p of S.particles) {
+    ctx.save(); ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill(); ctx.restore();
+  }
+  for (const f of S.floaters) {
+    ctx.save(); ctx.globalAlpha = Math.max(0, 1 - f.t / 1.15);
+    text(f.text, f.x, f.y - f.t * 44, "bold " + (f.big ? 21 : 16) + "px " + SANS, f.color, "center");
+    ctx.restore();
+  }
+  drawPanel();
+  drawOverlays();
+  ctx.restore();
+  requestAnimationFrame(frame);
+}
+/* ---------- boot + screenshot staging ---------- */
+S = freshState(); setupWave(0, false);
+log("Wave I. Gravity will pull SOUTH first.");
+const shot = params.get("shot");
+if (shot === "2") {
+  S.phase = "player"; S.coach = 1; S.round = 2;
+  const foes2 = S.units.filter(u => u.side === "foe");
+  const put = (u, x, y, hp) => { u.x = x; u.y = y; u.px = tileCX(x); u.py = tileCY(y); u.hp = hp; };
+  put(foes2[0], 2, 2, 5); put(foes2[1], 5, 5, 4); put(foes2[2], 6, 3, 5);
+  S.sel = S.units.find(u => u.kind === "knight");
+  S.hover = { x: 3, y: 3 }; S.hoverUnit = null;
+  computeIntents();
+  log("Hover previews the slide: the orange ghost is where gravity lands you.");
+} else if (shot === "3") {
+  S.phase = "anim"; S.coach = 4; S.round = 2;
+  const spots = { knight: [2, 5], archer: [0, 6], mage: [1, 6] };
+  for (const h of S.units.filter(u => u.side === "hero")) {
+    h.x = spots[h.kind][0]; h.y = spots[h.kind][1]; h.px = tileCX(h.x); h.py = tileCY(h.y);
+  }
+  const foes = S.units.filter(u => u.side === "foe");
+  foes[0].x = 6; foes[0].y = 6; foes[0].px = tileCX(6); foes[0].py = tileCY(6); foes[0].hp = 3;
+  foes[1].x = 5; foes[1].y = 6; foes[1].px = tileCX(5); foes[1].py = tileCY(6);
+  foes[2].x = 7; foes[2].y = 4; foes[2].px = tileCX(7); foes[2].py = tileCY(4); foes[2].hp = 2;
+  S.trails = [
+    { x1: tileCX(2), y1: tileCY(3), x2: tileCX(2), y2: tileCY(5), t: 0.1, color: BLUE },
+    { x1: tileCX(6), y1: tileCY(2), x2: tileCX(6), y2: tileCY(6), t: 0.1, color: RED },
+    { x1: tileCX(7), y1: tileCY(3), x2: tileCX(7), y2: tileCY(4), t: 0.1, color: RED },
+  ];
+  S.banner = { text: "GRAVITY TURNS SOUTH  ▼", t: 0.5, color: ORANGE };
+  S.floaters = [{ x: tileCX(2), y: tileCY(5) - 60, text: "-2 SPIKES", color: RED, t: 0.2, big: true }];
+  computeIntents();
+} else if (shot === "4") {
+  setupWave(2, false); S.phase = "player"; S.coach = 4; S.round = 3; S.gravIdx = 1;
+  const place = (kind, x, y, hp) => { const u = S.units.find(v => v.kind === kind);
+    u.x = x; u.y = y; u.px = tileCX(x); u.py = tileCY(y); if (hp) u.hp = hp; return u; };
+  place("knight", 4, 3, 8); place("archer", 2, 1, 7); place("mage", 6, 5, 6);
+  const brute = place("brute", 6, 3, 6);
+  const husks = S.units.filter(u => u.kind === "husk");
+  husks[0].hp = 2;
+  husks[1].x = 5; husks[1].y = 1; husks[1].px = tileCX(5); husks[1].py = tileCY(1); husks[1].hp = 4;
+  S.sel = S.units.find(u => u.kind === "mage"); S.moved = true;
+  S.hover = { x: 6, y: 3 }; S.hoverUnit = brute;
+  computeIntents();
+  log("THE ANCHOR barely slides. Shove it onto the spikes instead.");
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
