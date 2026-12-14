@@ -1,19 +1,25 @@
-// Sunpetal Push Parade — hands the game to the grader: copies game/ and
-// screenshots/ into the output directory and writes dossier.json there.
-import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// Sunpetal Push Parade — make.fun entry point.
+// Copies the playable game and its screenshots into the output directory and
+// writes the dossier the bounty harness reads. The output directory itself is
+// never removed; only the entries inside it are cleared first.
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const here = dirname(fileURLToPath(import.meta.url));
+const GAME_TITLE = 'Sunpetal Push Parade';
+const here = new URL('.', import.meta.url).pathname;
 const out = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
 mkdirSync(out, { recursive: true });
-// Clear only the entries inside the output directory, never the directory itself.
 for (const entry of readdirSync(out)) {
   rmSync(join(out, entry), { recursive: true, force: true });
 }
+
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
-writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: 4 * 1024 * 1024 }));
-console.log('Sunpetal Push Parade handed in: game + screenshots + dossier.json ->', out);
+if (existsSync(join(here, 'screenshots'))) {
+  cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+}
+
+const dossier = buildDossier(out, { text_max_bytes: 4 * 1024 * 1024 });
+writeFileSync(join(out, 'dossier.json'), dossier);
+console.log(`${GAME_TITLE} written to ${out}`);
