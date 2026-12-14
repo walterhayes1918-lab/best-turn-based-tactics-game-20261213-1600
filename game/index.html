@@ -1,982 +1,924 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GRAVITY KNIGHTS — a turn-based tactics duel with a turning world</title>
+<title>Pip's Push Parade — a tiny tactics game about shoving goblins into ponds</title>
 <style>
-  html,body{margin:0;padding:0;background:#100F0F;height:100%;overflow:hidden}
-  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#100F0F}
-  canvas{display:block;box-shadow:0 18px 60px rgba(0,0,0,.55);cursor:pointer}
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+    background: linear-gradient(#8fd3f4 0%, #cdeffd 42%, #fdf3c9 78%, #f7e3a1 100%);
+    color: #2b2118; min-height: 100vh; overflow-x: hidden;
+  }
+  .sun { position: fixed; top: -70px; right: 6%; width: 190px; height: 190px; border-radius: 50%;
+    background: radial-gradient(circle, #fff7c4 0%, #ffe27a 55%, rgba(255,226,122,0) 72%); pointer-events: none; }
+  .cloud { position: fixed; background: #fffdf4; border-radius: 999px; opacity: .92; pointer-events: none;
+    box-shadow: 34px 8px 0 -6px #fffdf4, -36px 10px 0 -10px #fffdf4; animation: drift 46s linear infinite alternate; }
+  @keyframes drift { from { transform: translateX(-24px); } to { transform: translateX(40px); } }
+  header { text-align: center; padding: 10px 8px 2px; position: relative; z-index: 2; }
+  h1 { font-size: 40px; letter-spacing: .5px; color: #7a2d1d;
+    text-shadow: 2px 2px 0 #fff3cf, 4px 4px 0 rgba(188,82,21,.35); font-weight: 900; }
+  h1 .push { color: #bc5215; }
+  .tag { font-size: 15px; font-weight: 700; color: #5b4a2f; margin-top: 1px; }
+  main { display: flex; gap: 16px; justify-content: center; align-items: flex-start; padding: 8px 12px 14px; position: relative; z-index: 2; }
+  .boardwrap { background: #fff8e2; border: 4px solid #7a4a21; border-radius: 18px; padding: 10px;
+    box-shadow: 0 10px 0 rgba(122,74,33,.35), 0 22px 44px rgba(91,74,47,.28); }
+  canvas { display: block; width: 768px; height: 640px; image-rendering: pixelated; image-rendering: crisp-edges;
+    border-radius: 10px; cursor: pointer; background: #8fce4e; }
+  aside { width: 308px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: rgba(255,252,240,.96); border: 3px solid #d9b878; border-radius: 16px; padding: 11px 14px;
+    box-shadow: 0 5px 0 rgba(122,74,33,.25); }
+  .card h2 { font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: #bc5215; margin-bottom: 5px; }
+  .big { font-size: 21px; font-weight: 900; line-height: 1.25; }
+  .hearts { font-size: 24px; letter-spacing: 3px; color: #d14d41; }
+  .hearts .lost { color: #d8c9a8; }
+  #selName { font-size: 22px; font-weight: 900; }
+  #selInfo { font-size: 14.5px; line-height: 1.45; color: #4a3a26; min-height: 62px; }
+  .pips { font-size: 15px; font-weight: 800; }
+  button { font-family: inherit; font-weight: 900; border: 3px solid #7a4a21; border-radius: 14px; cursor: pointer;
+    background: #ffb340; color: #4a2405; box-shadow: 0 5px 0 #7a4a21; transition: transform .06s, box-shadow .06s; }
+  button:hover { transform: translateY(-1px); box-shadow: 0 6px 0 #7a4a21; }
+  button:active { transform: translateY(3px); box-shadow: 0 2px 0 #7a4a21; }
+  button:disabled { opacity: .45; cursor: default; transform: none; }
+  #endTurn { font-size: 23px; padding: 13px 10px; background: linear-gradient(#ffc95e, #ff9d2e); }
+  .row { display: flex; gap: 8px; }
+  .row button { flex: 1; font-size: 15px; padding: 9px 4px; background: #fff3cf; }
+  #log { font-size: 13.5px; line-height: 1.5; color: #5b4a2f; min-height: 66px; }
+  #log b { color: #bc5215; }
+  .help { font-size: 13.5px; line-height: 1.55; color: #4a3a26; }
+  .help b { color: #7a2d1d; }
+  .overlay { position: fixed; inset: 0; background: rgba(43,33,24,.45); display: none;
+    align-items: center; justify-content: center; z-index: 9; }
+  .overlay.on { display: flex; }
+  .sheet { background: #fffcf0; border: 4px solid #7a4a21; border-radius: 22px; padding: 26px 32px;
+    max-width: 640px; text-align: center; box-shadow: 0 14px 0 rgba(122,74,33,.4); }
+  .sheet h2 { font-size: 36px; color: #7a2d1d; margin-bottom: 8px; }
+  .sheet p { font-size: 16.5px; line-height: 1.55; color: #4a3a26; margin-bottom: 14px; }
+  .choices { display: flex; gap: 12px; justify-content: center; }
+  .choice { width: 176px; padding: 16px 12px; font-size: 16px; background: #fff3cf; line-height: 1.4; }
+  .choice .ico { font-size: 34px; display: block; margin-bottom: 6px; }
+  .sheet .go { font-size: 21px; padding: 12px 34px; }
+  @media (max-width: 1160px) { main { flex-wrap: wrap; } canvas { width: 576px; height: 480px; } }
 </style>
 </head>
 <body>
-<div id="wrap"><canvas id="cv" width="1280" height="720"></canvas></div>
+<div class="sun"></div>
+<div class="cloud" style="top:44px;left:5%;width:120px;height:34px"></div>
+<div class="cloud" style="top:96px;left:78%;width:96px;height:28px;animation-duration:60s"></div>
+<header>
+  <h1>PIP'S <span class="push">PUSH</span> PARADE</h1>
+  <div class="tag">Every goblin shows you exactly where it will strike. Your job: shove it somewhere funnier.</div>
+</header>
+<main>
+  <div class="boardwrap"><canvas id="cv" width="384" height="320"></canvas></div>
+  <aside>
+    <div class="card">
+      <h2 id="battleLabel">Battle 1 of 6 · Sunnybrook Lane</h2>
+      <div class="big" id="objective">Protect the cottages!</div>
+      <div class="hearts" id="hearts"></div>
+      <div class="pips" id="turnLabel"></div>
+    </div>
+    <div class="card">
+      <div id="selName">Pick a hero</div>
+      <div id="selInfo">Click Pip, Momo or Tilda. Blue tiles are where they can walk.
+        Then click a glowing enemy to shove it — into a pond, a rock, or its best friend.</div>
+    </div>
+    <button id="endTurn">END TURN ▶</button>
+    <div class="row">
+      <button id="undoBtn">↩ Undo move</button>
+      <button id="restartBtn">⟳ Restart battle</button>
+      <button id="soundBtn">♪ Sound on</button>
+    </div>
+    <div class="card"><h2>Parade log</h2><div id="log"></div></div>
+    <div class="card help">
+      <b>Red tiles</b> = where goblins will hit next. <b>Pushing</b> moves the target and
+      breaks its aim. Ponds drown, rocks bonk, friends collide — chains score big.
+      Survive the turns or clear the lane. Keys: <b>Space</b> end turn, <b>1/2/3</b> pick hero, <b>U</b> undo.
+    </div>
+  </aside>
+</main>
+<div class="overlay" id="overlay"><div class="sheet" id="sheet"></div></div>
 <script>
-"use strict";
-/* ============================================================
-   GRAVITY KNIGHTS
-   Turn-based tactics where the world itself takes a turn.
-   Every round ends with a GRAVITY PULSE: gravity rotates
-   clockwise (S -> W -> N -> E) and every unit on the board
-   slides until something stops it. Walls are anchors, spikes
-   are weapons, and the knight's shield-push turns positioning
-   into damage. Enemies telegraph their exact intent; hovering
-   any tile previews the move, the hit, and where gravity will
-   carry the unit afterwards. No hidden information, ever.
-   ============================================================ */
-const cv = document.getElementById("cv");
-const ctx = cv.getContext("2d");
-const W = 1280, H = 720;
-const COLS = 8, ROWS = 7, TILE = 78;
-const BX = 64, BY = 104;               // board origin
-const PX = 736;                        // right panel x
-const INK = "#100F0F", PAPER = "#FFFCF0";
-const RED = "#AF3029", ORANGE = "#BC5215", YELLOW = "#AD8301",
-      GREEN = "#66800B", CYAN = "#24837B", BLUE = "#205EA6",
-      PURPLE = "#5E409D", MAGENTA = "#A02F6F";
-const DIRS = [
-  { name: "SOUTH", dx: 0, dy: 1, arrow: "▼" },
-  { name: "WEST",  dx: -1, dy: 0, arrow: "◀" },
-  { name: "NORTH", dx: 0, dy: -1, arrow: "▲" },
-  { name: "EAST",  dx: 1, dy: 0, arrow: "▶" },
-];
-const params = new URLSearchParams(location.search);
-let seed = parseInt(params.get("seed") || "7", 10) || 7;
+'use strict';
+/* Pip's Push Parade — perfect-information push tactics.
+   Template: Into the Breach's readable 8x8 + telegraphed attacks + push chains,
+   wearing Wargroove's sunny chunky-sprite village clothes. All art is hand-authored
+   pixel maps drawn on one integer grid (base 384x320, CSS x2, nearest neighbour). */
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const TILE = 36, BX = 48, BY = 16, N = 8;           // board origin + tile size (base px)
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const key = (x, y) => x + ',' + y;
+const inB = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
+const DIRS = [[1,0],[-1,0],[0,1],[0,-1]];
+let seed = 20261214;
 function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
-const key = (x, y) => x + "," + y;
-const inBoard = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS;
-const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-const tileCX = x => BX + x * TILE + TILE / 2;
-const tileCY = y => BY + y * TILE + TILE / 2;
+function hash2(x, y) { let h = (x * 374761393 + y * 668265263) ^ 0x5bf03635; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) >>> 0) / 4294967295; }
 
-/* ---------- unit archetypes ---------- */
-const KINDS = {
-  knight: { side: "hero", name: "SER BRAM", role: "Knight · pushes foes", hp: 11, dmg: 3, move: 3, range: 1, color: BLUE,   push: true },
-  archer: { side: "hero", name: "WREN",     role: "Archer · range 3",     hp: 7,  dmg: 2, move: 4, range: 3, color: GREEN },
-  mage:   { side: "hero", name: "ODILE",    role: "Mage · splash burst",  hp: 7,  dmg: 2, move: 3, range: 2, color: PURPLE, splash: true },
-  husk:   { side: "foe",  name: "HUSK",     role: "Melee brute-in-miniature", hp: 5, dmg: 2, move: 3, range: 1, color: RED },
-  spitter:{ side: "foe",  name: "SPITTER",  role: "Spits from range 2",   hp: 4,  dmg: 2, move: 2, range: 2, color: ORANGE },
-  brute:  { side: "foe",  name: "THE ANCHOR", role: "Heavy · slides only 1", hp: 11, dmg: 3, move: 2, range: 1, color: MAGENTA, heavy: true },
+/* ---------- hand-authored pixel sprites (18 wide, '.' = transparent) ---------- */
+const SPRITES = {
+pip: { pal: {K:'#2b2118',R:'#d14d41',r:'#a02c22',S:'#e8e4d8',s:'#b8b2a4',F:'#ffd9b0',E:'#2b2118',B:'#205ea6',b:'#17457c',G:'#f2c14e',W:'#fffcf0',N:'#6b4a2a'},
+ rows: [
+ '.......RRR......',
+ '......RRRRR.....',
+ '.....SSSSSSS....',
+ '....SSSSSSSSS...',
+ '....SsFFFFFsS...',
+ '....SFEFFFEFS...',
+ '.....FFFFFF.....',
+ '....BBBBBBBB....',
+ '..WWBBBBBBBBGG..',
+ '.WGGWBBBBBBBGKG.',
+ '.WGWWBBBBBB.KG..',
+ '..WWbBBBBBB.K...',
+ '....BBBBBB......',
+ '....NN..NN......',
+ '...NNN..NNN.....']},
+momo: { pal: {K:'#2b2118',O:'#e07b39',o:'#b85a24',F:'#ffd9b0',E:'#2b2118',G:'#66800b',g:'#4c6108',T:'#8a5a33',W:'#fff3cf',R:'#d14d41'},
+ rows: [
+ '....OOOOOO......',
+ '...OOOOOOOO.....',
+ '..OOFFFFFFOO....',
+ '..OFEFFFFEFO....',
+ '..OOFFFFFFOO....',
+ '...OWFFFFWO.....',
+ '..GGGGGGGGGG....',
+ '.GGGGGGGGGGG.T..',
+ '.GgGGGGGGGG.TT..',
+ '..GGGGGGGG.T.K..',
+ '..gGGGGGGg.T....',
+ '...GG..GG.......',
+ '...TT..TT.......',
+ '..TTT..TTT......']},
+tilda: { pal: {K:'#2b2118',P:'#5e409d',p:'#46306f',F:'#ffe3c2',E:'#2b2118',Y:'#f2c14e',T:'#8a5a33',C:'#3aa99f',W:'#fffcf0'},
+ rows: [
+ '.......PP.......',
+ '......PPPP......',
+ '.....PPPPPP.....',
+ '....PPPPPPPP..C.',
+ '...PPPPPPPPPP.CC',
+ '..pppppppppp..C.',
+ '....FFFFFF...T..',
+ '....FEFFEF...T..',
+ '.....FFFF....T..',
+ '...PPPPPPPP..T..',
+ '..PPYPPPPYPP.T..',
+ '..PPPPPPPPP..T..',
+ '..pPPPPPPPPp....',
+ '...PP....PP.....',
+ '..ppp....ppp....']},
+grumb: { pal: {K:'#2b2118',G:'#7fae3f',g:'#5d8529',F:'#9cc45c',E:'#2b2118',W:'#fffcf0',T:'#8a5a33',t:'#6b4423',R:'#d14d41'},
+ rows: [
+ 'GG............GG',
+ '.GGG........GGG.',
+ '..GGGGGGGGGGGG..',
+ '..GFFFFFFFFFFG..',
+ '..GFEFFFFFFEFG..',
+ '...FFFFFFFFFF...',
+ '....FWFFFFWF....',
+ '...TTTTTTTTTT...',
+ '..GGTTTTTTTTGG..',
+ '.GGGtTTTTTTt.TT.',
+ '..GGTTTTTT..TT..',
+ '....tt....tt....',
+ '...ttt....ttt...']},
+spitter: { pal: {K:'#2b2118',T:'#3aa99f',t:'#24837b',F:'#7fd1c0',E:'#2b2118',W:'#fffcf0',P:'#ce5d97',Y:'#f2c14e'},
+ rows: [
+ '...TT......TT...',
+ '..TWWTTTTTTWWT..',
+ '..TWEKTTTTKEWT..',
+ '...TTTTTTTTTT...',
+ '..TFFFFFFFFFFT..',
+ '..TFPPPPPPPPFT..',
+ '...TFFFFFFFFT...',
+ '....TTTTTTTT....',
+ '..TTtTTTTTTtTT..',
+ '.TTT.TTTTTT.TTT.',
+ '.....TT..TT.....',
+ '....TTT..TTT....']},
+brute: { pal: {K:'#2b2118',G:'#5d8529',g:'#43631c',F:'#7fae3f',E:'#d14d41',W:'#fffcf0',T:'#6b4423',S:'#b8b2a4',R:'#a02c22'},
+ rows: [
+ '.WW..........WW.',
+ '..WWGGGGGGGGWW..',
+ '...GFFFFFFFFG...',
+ '...FEFFFFEFG....',
+ '...FFFFFFFFFF...',
+ '....FWFFFFWF....',
+ '..GGGGGGGGGGGG..',
+ '.GGGGTTTTTTGGGG.',
+ 'GGGgTTTTTTTTgGGG',
+ 'GGG.TTRTTRTT.GGG',
+ '.GG.TTTTTTTT.GG.',
+ '....TTT..TTT....',
+ '...TTTT..TTTT...',
+ '..TTTTT..TTTTT..']},
+beetle: { pal: {K:'#2b2118',P:'#7c4dbd',p:'#5e409d',F:'#a884e0',E:'#fffcf0',Y:'#f2c14e',T:'#2b2118'},
+ rows: [
+ '....TT....TT....',
+ '.....TTTTTT.....',
+ '....PPPPPPPP....',
+ '...PPYPPPPYPP...',
+ '..PPPPPPPPPPPP..',
+ '..PFPPPPPPPPFP..',
+ '..PPpPPPPPPpPP..',
+ '...PPPPPPPPPP...',
+ '..T.TT....TT.T..',
+ '.TT..TT..TT..TT.']},
+house: { pal: {K:'#2b2118',R:'#d14d41',r:'#a02c22',W:'#fff3cf',w:'#e8d9b0',T:'#8a5a33',Y:'#f2c14e',B:'#7ec8e3',G:'#66800b'},
+ rows: [
+ '.......KK.......',
+ '......KRRK..K...',
+ '.....KRRRRK.KTK.',
+ '....KRRRRRRKKTK.',
+ '...KRRRRRRRRKK..',
+ '..KrrrrrrrrrrK..',
+ '..KWWWWWWWWWWK..',
+ '..KWBBKTTKBBWK..',
+ '..KWBBKTTKBBWK..',
+ '..KWWWKTTKWWWK..',
+ '..KwWWKYYKWWwK..',
+ '..KKKKKKKKKKKK..',
+ '.GG..GG..GG..GG.']},
+tree: { pal: {K:'#2b2118',G:'#4c7a1e',g:'#66800b',L:'#8fce4e',T:'#8a5a33',t:'#6b4423',A:'#d14d41'},
+ rows: [
+ '.....GGGGG......',
+ '...GGgggggGG....',
+ '..GggLLLLLggG...',
+ '.GgLLgLLLLLgG...',
+ '.GgLLLLALgLLG...',
+ '..GgLLLLLLgG....',
+ '...GGgggggGG....',
+ '.....TTTTT......',
+ '......TTT.......',
+ '......TtT.......',
+ '.....TTTTT......']},
+rock: { pal: {K:'#2b2118',S:'#b8b2a4',s:'#8f897c',W:'#e8e4d8',G:'#66800b'},
+ rows: [
+ '....SSSSSS......',
+ '..SSWWSSSSSS....',
+ '.SWWSSSSssSS....',
+ '.SSSSSSSsssS....',
+ 'SSSSSSssssssS...',
+ 'SssSSsssssssS...',
+ '.KKKKKKKKKKKK...',
+ '..GG..GG...GG...']}
 };
-const WAVES = [
-  { title: "WAVE I — FIRST TILT", walls: [[3,2],[4,4],[6,1]], spikes: [[5,3],[2,5]],
-    foes: [["husk",6,2],["husk",6,5],["husk",7,3]] },
-  { title: "WAVE II — CROSSWINDS", walls: [[2,2],[5,2],[3,5],[6,5]], spikes: [[4,3],[1,4],[6,3]],
-    foes: [["husk",7,1],["husk",7,5],["spitter",6,0],["spitter",6,6]] },
-  { title: "WAVE III — THE ANCHOR", walls: [[3,1],[3,5],[5,3]], spikes: [[4,2],[4,4],[2,3],[6,3]],
-    foes: [["brute",6,3],["husk",7,1],["husk",7,5],["spitter",7,3]] },
+function drawSprite(name, cx, bottomY, scale, flip, squash) {
+  const sp = SPRITES[name], w = Math.max(...sp.rows.map(r => r.length)), h = sp.rows.length;
+  const px = scale, dw = w * px, dh = h * px * (squash || 1);
+  const x0 = Math.round(cx - dw / 2), y0 = Math.round(bottomY - dh);
+  for (let y = 0; y < h; y++) {
+    const row = sp.rows[y];
+    for (let x = 0; x < row.length; x++) {
+      const c = sp.pal[row[flip ? row.length - 1 - x : x]];
+      if (!c) continue;
+      ctx.fillStyle = c;
+      ctx.fillRect(x0 + x * px, Math.round(y0 + y * px * (squash || 1)), px, Math.ceil(px * (squash || 1)));
+    }
+  }
+}
+/* ---------- heroes, enemies, battles ---------- */
+const HERO_DEFS = {
+  pip:   { name: 'Pip',   title: 'the Shove Knight', hp: 6, move: 3, dmg: 2, range: 1, push: 1,
+           blurb: 'Shield-shove: 2 damage and pushes an adjacent goblin 1 tile. Brave, round, unstoppable.' },
+  momo:  { name: 'Momo',  title: 'the Gust Archer',  hp: 4, move: 3, dmg: 1, range: 4, push: 1,
+           blurb: 'Gust arrow: 1 damage down a straight line (range 4), pushing the target 1 tile away.' },
+  tilda: { name: 'Tilda', title: 'the Parade Mage',  hp: 4, move: 2, dmg: 1, range: 1, push: 1, burst: true,
+           blurb: 'Confetti burst: every adjacent enemy takes 1 damage and is pushed directly away from her.' }
+};
+const FOE_DEFS = {
+  grumb:   { name: 'Grumb',   hp: 3, move: 2, dmg: 1, range: 1 },
+  spitter: { name: 'Spitter', hp: 2, move: 2, dmg: 1, range: 2 },
+  beetle:  { name: 'Beetle',  hp: 2, move: 3, dmg: 1, range: 1 },
+  brute:   { name: 'Brute',   hp: 6, move: 1, dmg: 2, range: 1, heavy: true }
+};
+/* terrain chars: . grass  ~ pond  R rock  T tree  H house */
+const BATTLES = [
+  { name: 'Sunnybrook Lane', turns: 4, grid: [
+      '........','..T..H..','.H...~~.','....~~..','..R.....','.....T..','.H..R...','........'],
+    foes: [['grumb',6,0],['grumb',7,3],['spitter',6,6]],
+    spawns: [[2,'grumb',7,0],[3,'grumb',0,7]] },
+  { name: 'Pondside Picnic', turns: 5, grid: [
+      '...~~...','.H.~~.T.','...~~...','..R..R..','.T....H.','....~~..','.H..~~..','...~~...'],
+    foes: [['grumb',7,1],['beetle',0,3],['spitter',7,5],['grumb',4,7]],
+    spawns: [[2,'beetle',7,7],[3,'grumb',0,0],[4,'spitter',7,3]] },
+  { name: 'The Orchard Wall', turns: 5, grid: [
+      '.T....T.','..H...H.','...R....','....~~..','...~~...','..H...H.','.T....T.','........'],
+    foes: [['beetle',7,0],['grumb',0,4],['spitter',7,4],['grumb',7,7]],
+    spawns: [[2,'grumb',0,7],[3,'beetle',0,0],[4,'grumb',7,3]] },
+  { name: 'Twin Bridges', turns: 5, grid: [
+      '...~~.H.','.H.~~...','...~~.T.','........','..R~~R..','.T.~~...','...~~.H.','.H.~~...'],
+    foes: [['spitter',6,0],['grumb',7,3],['beetle',0,3],['grumb',6,7]],
+    spawns: [[2,'beetle',7,6],[3,'spitter',0,6],[4,'grumb',7,1],[5,'beetle',0,1]] },
+  { name: 'Brute at the Fair', turns: 6, grid: [
+      '........','.H.T..H.','....R...','..~~....','..~~..T.','.H....H.','...R....','........'],
+    foes: [['brute',7,3],['grumb',6,0],['spitter',7,6],['beetle',0,7]],
+    spawns: [[2,'grumb',0,0],[3,'beetle',7,7],[4,'spitter',0,3],[5,'grumb',7,0]] },
+  { name: 'The Grand Parade', turns: 6, grid: [
+      '.H..~~..','....~~.H','.T..~~..','...R....','....R.T.','..~~....','.H.~~..H','..~~....'],
+    foes: [['brute',7,4],['spitter',6,0],['beetle',0,5],['grumb',7,7],['grumb',0,2]],
+    spawns: [[2,'beetle',7,2],[3,'grumb',0,7],[4,'brute',0,4],[5,'spitter',7,5]] }
 ];
-const HERO_START = [["knight",1,3],["archer",0,1],["mage",0,5]];
+let G = null;              // game state
+let anims = [], particles = [], floaters = [], shake = 0, timeMs = 0;
+let busy = false, hover = null, soundOn = true, audio = null;
+const PUSH_ENABLED = !new URLSearchParams(location.search).has('nopush'); // ablation hook
 
-/* ---------- state ---------- */
-let S = null;
-function freshState() {
-  return {
-    wave: 0, round: 1, gravIdx: 0, phase: "title", // title|player|anim|over
-    units: [], walls: new Set(), spikes: new Set(),
-    sel: null, hover: null, hoverUnit: null, moved: false,
-    coach: 0, banner: null, log: [], shake: 0, time: 0,
-    particles: [], floaters: [], trails: [], won: false, kills: 0,
-  };
+function newCampaign() {
+  return { battle: 0, score: 0, chains: 0, upgrades: { pipDmg: 0, momoMove: 0, tildaHp: 0, heal: 0 } };
 }
-let uid = 1;
-function makeUnit(kind, x, y) {
-  const k = KINDS[kind];
-  return { id: uid++, kind, side: k.side, name: k.name, x, y, px: tileCX(x), py: tileCY(y),
-           hp: k.hp, maxhp: k.hp, dmg: k.dmg, move: k.move, range: k.range,
-           color: k.color, acted: false, flash: 0, dead: false, face: k.side === "hero" ? 1 : -1,
-           intent: null, bob: rnd() * 6.28 };
-}
-function setupWave(n, keepHeroes) {
-  const w = WAVES[n];
-  S.wave = n; S.walls = new Set(w.walls.map(p => key(p[0], p[1])));
-  S.spikes = new Set(w.spikes.map(p => key(p[0], p[1])));
-  const heroes = keepHeroes && S.units.filter(u => u.side === "hero" && !u.dead);
-  S.units = [];
-  if (heroes && heroes.length) {
-    heroes.forEach((h, i) => { h.x = HERO_START[i][1]; h.y = HERO_START[i][2];
-      h.px = tileCX(h.x); h.py = tileCY(h.y); h.acted = false;
-      h.hp = Math.min(h.maxhp, h.hp + 3); S.units.push(h); });
-  } else {
-    for (const [kind, x, y] of HERO_START) S.units.push(makeUnit(kind, x, y));
+let campaign = newCampaign();
+
+function startBattle(idx, keepHeroHp) {
+  const b = BATTLES[idx];
+  const prev = keepHeroHp && G ? Object.fromEntries(G.units.filter(u => u.side === 'hero').map(u => [u.kind, u.hp])) : {};
+  G = { idx, def: b, turn: 1, phase: 'player', terrain: b.grid.map(r => r.split('')),
+        units: [], houses: {}, selected: null, movedFrom: null, log: [], over: false, won: false };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++)
+    if (G.terrain[y][x] === 'H') G.houses[key(x, y)] = 2;
+  const spots = { pip: [3, 4], momo: [2, 5], tilda: [4, 5] };
+  for (const kind of ['pip', 'momo', 'tilda']) {
+    const d = HERO_DEFS[kind];
+    let [x, y] = spots[kind];
+    if (!freeTile(x, y)) { outer: for (let yy = N - 1; yy >= 0; yy--) for (let xx = 0; xx < N; xx++)
+      if (freeTile(xx, yy)) { x = xx; y = yy; break outer; } }
+    const maxHp = d.hp + (kind === 'tilda' ? campaign.upgrades.tildaHp : 0);
+    G.units.push({ kind, side: 'hero', x, y, px: x, py: y, hp: clamp(prev[kind] ?? maxHp, 1, maxHp),
+      maxHp, move: d.move + (kind === 'momo' ? campaign.upgrades.momoMove : 0),
+      dmg: d.dmg + (kind === 'pip' ? campaign.upgrades.pipDmg : 0),
+      range: d.range, moved: false, acted: false, face: 1, hop: 0, flash: 0, dead: false });
   }
-  for (const [kind, x, y] of w.foes) S.units.push(makeUnit(kind, x, y));
-  S.sel = null; S.moved = false; S.round = 1; S.gravIdx = 0;
-  computeIntents();
+  for (const [kind, x, y] of b.foes) addFoe(kind, x, y);
+  planFoes();
+  log(`<b>${b.name}</b> — survive ${b.turns} turns or clear the lane. Red tiles show every goblin's plan!`);
+  select(G.units[0]);
+  refreshHud();
 }
-function unitAt(x, y) { return S.units.find(u => !u.dead && u.x === x && u.y === y) || null; }
-function blocked(x, y, ignore) {
-  if (!inBoard(x, y) || S.walls.has(key(x, y))) return true;
-  const u = unitAt(x, y); return !!(u && u !== ignore);
+function addFoe(kind, x, y) {
+  const d = FOE_DEFS[kind];
+  const u = { kind, side: 'foe', x, y, px: x, py: y, hp: d.hp, maxHp: d.hp, move: d.move,
+    dmg: d.dmg, range: d.range, heavy: !!d.heavy, moved: false, acted: false, face: -1, hop: 0, flash: 0,
+    dead: false, intent: null };
+  G.units.push(u); return u;
 }
-function log(msg) { S.log.unshift(msg); S.log = S.log.slice(0, 5); }
+const unitAt = (x, y) => G.units.find(u => !u.dead && u.x === x && u.y === y);
+const terrainAt = (x, y) => inB(x, y) ? G.terrain[y][x] : '#';
+function blocked(x, y) { const t = terrainAt(x, y); return t === 'R' || t === 'T' || t === 'H' || t === '#'; }
+function freeTile(x, y) { return inB(x, y) && !blocked(x, y) && terrainAt(x, y) !== '~' && !unitAt(x, y); }
+const heroes = () => G.units.filter(u => u.side === 'hero' && !u.dead);
+const foes = () => G.units.filter(u => u.side === 'foe' && !u.dead);
+const heartsLeft = () => Object.values(G.houses).reduce((a, h) => a + Math.max(0, h), 0);
+function log(html) { G.log.unshift(html); G.log = G.log.slice(0, 4); $('log').innerHTML = G.log.join('<br>'); }
 
-/* ---------- movement / planning ---------- */
+/* ---------- movement & targeting ---------- */
 function reachable(u) {
-  const dist = new Map([[key(u.x, u.y), 0]]), prev = new Map(), q = [[u.x, u.y]];
+  const seen = new Map([[key(u.x, u.y), 0]]), q = [[u.x, u.y]];
   while (q.length) {
-    const [x, y] = q.shift(), d = dist.get(key(x, y));
+    const [x, y] = q.shift(), d = seen.get(key(x, y));
     if (d >= u.move) continue;
-    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+    for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy;
-      if (blocked(nx, ny, u) || dist.has(key(nx, ny))) continue;
-      dist.set(key(nx, ny), d + 1); prev.set(key(nx, ny), [x, y]); q.push([nx, ny]);
+      if (!inB(nx, ny) || seen.has(key(nx, ny))) continue;
+      if (blocked(nx, ny) || terrainAt(nx, ny) === '~') continue;
+      const occ = unitAt(nx, ny);
+      if (occ && occ.side === 'foe') continue;
+      seen.set(key(nx, ny), d + 1); q.push([nx, ny]);
     }
   }
-  return { dist, prev };
+  seen.delete(key(u.x, u.y));
+  for (const k of [...seen.keys()]) { const [x, y] = k.split(',').map(Number); if (unitAt(x, y)) seen.delete(k); }
+  return seen;
 }
-function pathTo(u, tx, ty) {
-  const { dist, prev } = reachable(u);
-  if (!dist.has(key(tx, ty))) return null;
-  const path = [[tx, ty]]; let cur = [tx, ty];
-  while (!(cur[0] === u.x && cur[1] === u.y)) { cur = prev.get(key(cur[0], cur[1])); path.unshift(cur); }
-  return path;
-}
-/* Where gravity (next pulse) would carry a unit standing at x,y. */
-function slideDest(u, x, y, dir) {
-  let cx = x, cy = y, steps = 0;
-  const cap = KINDS[u.kind].heavy ? 1 : 99;
-  while (steps < cap) {
-    const nx = cx + dir.dx, ny = cy + dir.dy;
-    if (blocked(nx, ny, u)) break;
-    cx = nx; cy = ny; steps++;
+function attackTargets(u) {
+  if (u.acted) return [];
+  if (HERO_DEFS[u.kind].burst)
+    return foes().filter(f => Math.abs(f.x - u.x) + Math.abs(f.y - u.y) === 1);
+  const out = [];
+  for (const [dx, dy] of DIRS) for (let s = 1; s <= u.range; s++) {
+    const x = u.x + dx * s, y = u.y + dy * s;
+    if (!inB(x, y) || blocked(x, y)) break;
+    const t = unitAt(x, y);
+    if (t) { if (t.side === 'foe') out.push(t); break; }
   }
-  return { x: cx, y: cy, steps };
+  return out;
 }
-/* Enemy plan: walk toward nearest hero, strike if in range.
-   The SAME plan drives both the telegraph and the execution. */
-function planFoe(u) {
-  const heroes = S.units.filter(h => h.side === "hero" && !h.dead);
-  if (!heroes.length) return null;
-  let target = heroes[0], best = 1e9;
-  for (const h of heroes) { const d = manhattan(u, h); if (d < best) { best = d; target = h; } }
-  const { dist } = reachable(u);
-  let dest = { x: u.x, y: u.y }, score = 1e9;
-  for (const k of dist.keys()) {
-    const [x, y] = k.split(",").map(Number);
-    const d = Math.abs(x - target.x) + Math.abs(y - target.y);
-    const want = u.range > 1 ? Math.abs(d - u.range) : d;
-    const s = want * 10 + (S.spikes.has(k) ? 25 : 0) + dist.get(k) * 0.1;
-    if (s < score) { score = s; dest = { x, y }; }
+/* ---------- push chains: the heart of the game ---------- */
+function pushUnit(u, dx, dy, depth, events) {
+  events.chain = Math.max(events.chain, depth);
+  if (!PUSH_ENABLED || u.dead) return;
+  const nx = u.x + dx, ny = u.y + dy;
+  if (!inB(nx, ny)) { hurt(u, 2, 'off the parade route!', events); u.x = nx; u.y = ny; return; }
+  const other = unitAt(nx, ny);
+  if (other) {
+    hurt(u, 1, 'collision!', events); hurt(other, 1, 'collision!', events);
+    pushUnit(other, dx, dy, depth + 1, events);
+    if (!unitAt(nx, ny) && !u.dead) { u.x = nx; u.y = ny; }
+    return;
   }
-  const dAfter = Math.abs(dest.x - target.x) + Math.abs(dest.y - target.y);
-  const willHit = dAfter <= u.range && dAfter > 0;
-  return { dest, target, willHit, dmg: willHit ? u.dmg : 0 };
-}
-function computeIntents() {
-  for (const u of S.units) if (u.side === "foe" && !u.dead) u.intent = planFoe(u);
-}
-/* ---------- juice: particles, floaters, sound ---------- */
-function burst(x, y, color, n, speed) {
-  for (let i = 0; i < (n || 14); i++) {
-    const a = rnd() * 6.283, v = (speed || 130) * (0.35 + rnd() * 0.85);
-    S.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60,
-      life: 0.45 + rnd() * 0.4, t: 0, color, r: 2 + rnd() * 3.4 });
+  if (terrainAt(nx, ny) === '~') {
+    u.x = nx; u.y = ny; splash(u); hurt(u, 99, 'into the pond!', events); return;
   }
+  if (blocked(nx, ny)) { bonk(nx, ny); hurt(u, 1, 'bonk!', events); return; }
+  u.x = nx; u.y = ny;
 }
-function floater(x, y, text, color, big) {
-  S.floaters.push({ x, y, text, color: color || INK, t: 0, big: !!big });
-}
-let AC = null;
-function beep(freq, dur, type, gain) {
-  try {
-    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
-    const o = AC.createOscillator(), g = AC.createGain();
-    o.type = type || "triangle"; o.frequency.value = freq;
-    g.gain.setValueAtTime(gain || 0.06, AC.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + (dur || 0.12));
-    o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime + (dur || 0.12));
-  } catch (e) { /* audio is optional */ }
-}
-const sfx = {
-  select: () => beep(660, 0.07), move: () => beep(440, 0.08),
-  hit: () => { beep(150, 0.16, "square", 0.08); beep(90, 0.2, "sawtooth", 0.05); },
-  die: () => beep(220, 0.35, "sawtooth", 0.06),
-  grav: () => { beep(110, 0.5, "sine", 0.1); beep(165, 0.5, "sine", 0.06); },
-  win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.22), i * 130)),
-};
-
-/* ---------- animation queue ---------- */
-let anims = [];
-function tween(dur, fn) { return new Promise(res => anims.push({ t: 0, dur, fn, res })); }
-function stepAnims(dt) {
-  for (const a of anims) { a.t += dt; a.fn(Math.min(1, a.t / a.dur)); }
-  const done = anims.filter(a => a.t >= a.dur);
-  anims = anims.filter(a => a.t < a.dur);
-  done.forEach(a => a.res());
-}
-async function glide(u, tx, ty, dur) {
-  const sx = u.px, sy = u.py, ex = tileCX(tx), ey = tileCY(ty);
-  u.face = ex >= sx ? 1 : -1;
-  await tween(dur || 0.28, t => {
-    const e = 1 - Math.pow(1 - t, 3);
-    u.px = sx + (ex - sx) * e; u.py = sy + (ey - sy) * e - Math.sin(t * Math.PI) * 7;
-  });
-  u.x = tx; u.y = ty; u.px = ex; u.py = ey;
-}
-async function walkPath(u, path) {
-  for (let i = 1; i < path.length; i++) {
-    await glide(u, path[i][0], path[i][1], 0.13);
-    burst(u.px, u.py + 26, "#C9B48A", 3, 45);
-  }
-}
-function hurt(u, dmg, cause) {
-  if (u.dead || dmg <= 0) return;
-  u.hp -= dmg; u.flash = 0.28;
-  floater(u.px, u.py - 52, "-" + dmg + (cause ? " " + cause : ""), RED, dmg >= 3);
-  burst(u.px, u.py - 8, u.color, 12, 150);
+function hurt(u, dmg, why, events) {
+  if (u.dead) return;
+  u.hp -= dmg; u.flash = 1;
+  floater(u.x, u.y, dmg >= 99 ? 'SPLASH!' : '-' + dmg, u.side === 'foe' ? '#d14d41' : '#205ea6');
+  burst(u.x, u.y, u.side === 'foe' ? '#d14d41' : '#4385be', 8);
   if (u.hp <= 0) {
-    u.dead = true; S.shake = Math.max(S.shake, 7); sfx.die();
-    burst(u.px, u.py - 10, u.color, 30, 220);
-    floater(u.px, u.py - 78, u.name + " FALLS", INK, true);
-    if (u.side === "foe") S.kills++;
-    log(u.name + " falls.");
+    u.dead = true; burst(u.x, u.y, '#f2c14e', 16);
+    if (u.side === 'foe') { campaign.score += 100; log(`<b>${FOE_DEFS[u.kind].name}</b> is out of the parade ${why} +100`); }
+    else log(`<b>${HERO_DEFS[u.kind].name}</b> is down! The parade plays on…`);
   }
 }
-function spikeCheck(u) {
-  if (!u.dead && S.spikes.has(key(u.x, u.y))) {
-    hurt(u, 2, "SPIKES"); log(u.name + " lands on spikes (-2).");
-  }
-}
-
-/* ---------- combat ---------- */
-async function heroAttack(hero, foe) {
-  S.phase = "anim";
-  hero.face = foe.x >= hero.x ? 1 : -1;
-  const ox = hero.px;
-  await tween(0.12, t => { hero.px = ox + hero.face * 16 * Math.sin(t * Math.PI); });
-  hero.px = ox; S.shake = Math.max(S.shake, 5); sfx.hit();
-  hurt(foe, hero.dmg);
-  log(hero.name + " hits " + foe.name + " for " + hero.dmg + ".");
-  if (KINDS[hero.kind].splash) {
-    for (const other of S.units.filter(o => o.side === "foe" && !o.dead && o !== foe && manhattan(o, foe) === 1)) {
-      hurt(other, 1, "SPLASH"); log("Splash singes " + other.name + " (-1).");
-    }
-    burst(foe.px, foe.py - 10, PURPLE, 22, 190);
-  }
-  if (KINDS[hero.kind].push && !foe.dead) {
-    const dx = Math.sign(foe.x - hero.x), dy = Math.sign(foe.y - hero.y);
-    const nx = foe.x + dx, ny = foe.y + dy;
-    if (!blocked(nx, ny, foe)) {
-      await glide(foe, nx, ny, 0.2); spikeCheck(foe);
-      log(foe.name + " is shoved " + (dx > 0 ? "east" : dx < 0 ? "west" : dy > 0 ? "south" : "north") + ".");
+function heroAttack(u, target) {
+  if (busy || u.acted || G.phase !== 'player') return;
+  busy = true; u.acted = true; u.moved = true;
+  const events = { chain: 0 };
+  const before = new Map(G.units.map(w => [w, [w.x, w.y]]));
+  u.face = target.x >= u.x ? 1 : -1;
+  lunge(u, target);
+  setTimeout(() => {
+    if (HERO_DEFS[u.kind].burst) {
+      ring(u.x, u.y, '#ce5d97'); sfx('burst');
+      for (const f of attackTargetsSnapshot(u)) {
+        hurt(f, u.dmg, 'confetti!', events);
+        if (!f.dead) pushUnit(f, Math.sign(f.x - u.x), Math.sign(f.y - u.y), 1, events);
+      }
     } else {
-      hurt(foe, 1, "CRUSHED"); log(foe.name + " is crushed against the obstacle (-1).");
+      sfx(u.kind === 'momo' ? 'arrow' : 'shove');
+      hurt(target, u.dmg, 'shoved!', events);
+      if (!target.dead) pushUnit(target, Math.sign(target.x - u.x) || u.face, Math.sign(target.y - u.y), 1, events);
     }
-  }
-  hero.acted = true; S.sel = null; S.moved = false;
-  computeIntents();
-  if (!checkEnd()) S.phase = "player";
-  if (S.coach === 2) S.coach = 3;
+    finishAction(u, before, events);
+  }, 170);
 }
-async function foeTurn() {
-  S.phase = "anim";
-  for (const foe of S.units.filter(u => u.side === "foe" && !u.dead)) {
-    const plan = planFoe(foe); if (!plan) break;
-    const path = pathTo(foe, plan.dest.x, plan.dest.y);
-    if (path && path.length > 1) await walkPath(foe, path);
-    spikeCheck(foe);
-    if (foe.dead) continue;
-    const d = manhattan(foe, plan.target);
-    if (!plan.target.dead && d <= foe.range && d > 0) {
-      foe.face = plan.target.x >= foe.x ? 1 : -1;
-      const ox = foe.px;
-      await tween(0.12, t => { foe.px = ox + foe.face * 15 * Math.sin(t * Math.PI); });
-      foe.px = ox; S.shake = Math.max(S.shake, 5); sfx.hit();
-      hurt(plan.target, foe.dmg);
-      log(foe.name + " strikes " + plan.target.name + " for " + foe.dmg + ".");
-    }
-    if (checkEnd()) return;
-  }
-  await gravityPulse();
-  if (checkEnd()) return;
-  S.round++;
-  for (const h of S.units) if (h.side === "hero") h.acted = false;
-  S.sel = null; S.moved = false; S.phase = "player";
-  computeIntents();
-  if (S.coach === 3) S.coach = 4;
+function attackTargetsSnapshot(u) {
+  return foes().filter(f => Math.abs(f.x - u.x) + Math.abs(f.y - u.y) === 1);
 }
-async function gravityPulse() {
-  const dir = DIRS[S.gravIdx];
-  S.banner = { text: "GRAVITY TURNS " + dir.name + "  " + dir.arrow, t: 0, color: ORANGE };
-  sfx.grav(); S.shake = Math.max(S.shake, 4);
-  log("Gravity pulse: everything slides " + dir.name.toLowerCase() + ".");
-  await tween(0.55, () => {});
-  const order = S.units.filter(u => !u.dead).slice()
-    .sort((a, b) => (b.x * dir.dx + b.y * dir.dy) - (a.x * dir.dx + a.y * dir.dy));
-  for (const u of order) {
-    if (u.dead) continue;
-    const dest = slideDest(u, u.x, u.y, dir);
-    if (dest.steps > 0) {
-      S.trails.push({ x1: u.px, y1: u.py, x2: tileCX(dest.x), y2: tileCY(dest.y), t: 0, color: u.color });
-      await glide(u, dest.x, dest.y, 0.16 + dest.steps * 0.07);
-      burst(u.px, u.py + 24, "#C9B48A", 8, 80);
-    }
-    spikeCheck(u);
+function finishAction(u, before, events) {
+  for (const w of G.units) {
+    const b = before.get(w);
+    if (b && (b[0] !== w.x || b[1] !== w.y) && !w.dead) animateMove(w, b[0], b[1]);
+    if (w.side === 'foe' && !w.dead) w.intent = null;   // shoved = aim broken, replans below
   }
-  S.gravIdx = (S.gravIdx + 1) % 4;
-  computeIntents();
+  if (events.chain >= 2) {
+    campaign.chains++; campaign.score += 50 * events.chain;
+    banner(`CHAIN ×${events.chain}!`, '#bc5215'); sfx('chain');
+    log(`<b>Chain ×${events.chain}!</b> The crowd goes mild-to-wild. +${50 * events.chain}`);
+  }
+  planFoes(true);
+  setTimeout(() => { busy = false; checkEnd(); refreshHud(); }, 340);
+}
+/* ---------- goblin brains: perfect information, always telegraphed ---------- */
+function foeTargetsFrom(f, x, y) {
+  const out = [];
+  for (const [dx, dy] of DIRS) for (let s = 1; s <= f.range; s++) {
+    const tx = x + dx * s, ty = y + dy * s;
+    if (!inB(tx, ty)) break;
+    if (terrainAt(tx, ty) === 'H' && G.houses[key(tx, ty)] > 0) { out.push([tx, ty, 'house']); break; }
+    if (blocked(tx, ty)) break;
+    const t = unitAt(tx, ty);
+    if (t && t !== f) { if (t.side === 'hero') out.push([tx, ty, 'hero']); break; }
+  }
+  return out;
+}
+function planFoe(f) {
+  // BFS over walkable tiles; prefer a spot that can hit a house, then a hero, then closest approach.
+  const seen = new Map([[key(f.x, f.y), 0]]), q = [[f.x, f.y]];
+  while (q.length) {
+    const [x, y] = q.shift(), d = seen.get(key(x, y));
+    if (d >= f.move) continue;
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx, ny = y + dy;
+      if (!inB(nx, ny) || seen.has(key(nx, ny)) || blocked(nx, ny) || terrainAt(nx, ny) === '~') continue;
+      const occ = unitAt(nx, ny);
+      if (occ && occ !== f) continue;
+      seen.set(key(nx, ny), d + 1); q.push([nx, ny]);
+    }
+  }
+  let best = null;
+  for (const k of seen.keys()) {
+    const [x, y] = k.split(',').map(Number);
+    const hits = foeTargetsFrom(f, x, y);
+    const house = hits.find(h => h[2] === 'house'), hero = hits.find(h => h[2] === 'hero');
+    let nearest = 99;
+    for (const h of heroes()) nearest = Math.min(nearest, Math.abs(h.x - x) + Math.abs(h.y - y));
+    for (const hk in G.houses) if (G.houses[hk] > 0) {
+      const [hx, hy] = hk.split(',').map(Number);
+      nearest = Math.min(nearest, Math.abs(hx - x) + Math.abs(hy - y));
+    }
+    const score = (house ? 1000 : hero ? 600 : 0) - nearest * 10 - seen.get(k);
+    if (!best || score > best.score) best = { score, x, y, hit: house || hero || null };
+  }
+  f.intent = best && best.hit ? { mx: best.x, my: best.y, tx: best.hit[0], ty: best.hit[1], dmg: f.dmg }
+                               : { mx: best ? best.x : f.x, my: best ? best.y : f.y, tx: null, ty: null, dmg: f.dmg };
+}
+function planFoes(keepMoved) { for (const f of foes()) planFoe(f); }
+function endTurn() {
+  if (busy || G.phase !== 'player' || G.over) return;
+  busy = true; G.phase = 'foe'; refreshHud();
+  const queue = foes().slice();
+  const step = () => {
+    const f = queue.shift();
+    if (!f) return afterFoes();
+    if (f.dead || !f.intent) return step();
+    const it = f.intent, ox = f.x, oy = f.y;
+    if (freeTile(it.mx, it.my) || (it.mx === f.x && it.my === f.y)) { f.x = it.mx; f.y = it.my; }
+    f.face = it.tx !== null && it.tx < f.x ? -1 : 1;
+    animateMove(f, ox, oy);
+    setTimeout(() => {
+      if (it.tx !== null && !f.dead) {
+        // strike only if the telegraphed tile is still in line/range from where it stands
+        const dx = Math.sign(it.tx - f.x), dy = Math.sign(it.ty - f.y);
+        const dist = Math.abs(it.tx - f.x) + Math.abs(it.ty - f.y);
+        const straight = (dx === 0) !== (dy === 0);
+        if (straight && dist >= 1 && dist <= f.range) {
+          lunge(f, { x: it.tx, y: it.ty }); sfx('hit'); shake = Math.max(shake, 2);
+          const victim = unitAt(it.tx, it.ty);
+          if (victim && victim.side === 'hero') hurt(victim, it.dmg, 'hit!', {});
+          else if (terrainAt(it.tx, it.ty) === 'H' && G.houses[key(it.tx, it.ty)] > 0) {
+            G.houses[key(it.tx, it.ty)] -= it.dmg;
+            floater(it.tx, it.ty, 'CRACK!', '#a02c22'); burst(it.tx, it.ty, '#d14d41', 12);
+            log(G.houses[key(it.tx, it.ty)] <= 0 ? 'A cottage roof caves in! Protect the rest!'
+                                                 : 'A cottage takes a hit — its heart flickers!');
+          }
+        }
+      }
+      refreshHud();
+      setTimeout(step, 190);
+    }, 300);
+  };
+  step();
+}
+function afterFoes() {
+  // scheduled spawns arrive with a telegraphed emergence
+  for (const [turn, kind, x, y] of G.def.spawns) {
+    if (turn === G.turn + 1) {
+      let sx = x, sy = y;
+      if (!freeTile(sx, sy)) { let found = false;
+        for (let r = 1; r < 4 && !found; r++) for (let yy = 0; yy < N && !found; yy++) for (let xx = 0; xx < N; xx++)
+          if (Math.abs(xx - x) + Math.abs(yy - y) === r && freeTile(xx, yy)) { sx = xx; sy = yy; found = true; break; }
+        if (!found) continue;
+      }
+      const f = addFoe(kind, sx, sy); f.emerged = G.turn + 1;
+      burst(sx, sy, '#8a5a33', 14); log(`A <b>${FOE_DEFS[kind].name}</b> pops out of a burrow!`);
+    }
+  }
+  G.turn++;
+  for (const h of heroes()) { h.moved = false; h.acted = false; }
+  G.movedFrom = null;
+  planFoes();
+  G.phase = 'player'; busy = false;
+  const next = heroes().find(h => !h.acted);
+  if (next) select(next);
+  if (!checkEnd()) { banner('Turn ' + G.turn, '#205ea6'); refreshHud(); }
 }
 function checkEnd() {
-  const heroesAlive = S.units.some(u => u.side === "hero" && !u.dead);
-  const foesAlive = S.units.some(u => u.side === "foe" && !u.dead);
-  if (!heroesAlive) { S.phase = "over"; S.won = false; return true; }
-  if (!foesAlive) {
-    if (S.wave >= WAVES.length - 1) { S.phase = "over"; S.won = true; sfx.win(); }
-    else {
-      S.banner = { text: WAVES[S.wave].title.split("—")[0] + "CLEARED · heroes mend +3", t: 0, color: GREEN };
-      log("Wave cleared. Heroes mend +3 HP.");
-      setupWave(S.wave + 1, true); S.phase = "player";
-    }
+  if (G.over) return true;
+  const spawnsLeft = G.def.spawns.some(([t]) => t > G.turn);
+  if (heartsLeft() <= 0 || heroes().length === 0) {
+    G.over = true; G.won = false;
+    showSheet(`<h2>The parade disperses…</h2>
+      <p>${heartsLeft() <= 0 ? 'Every cottage heart went out.' : 'All three heroes are down.'}
+      Score ${campaign.score}. The goblins do a little dance. Rude.</p>
+      <button class="go" onclick="retryBattle()">Try this battle again</button>`);
     return true;
+  }
+  if ((foes().length === 0 && !spawnsLeft) || G.turn > G.def.turns) {
+    G.over = true; G.won = true;
+    campaign.score += 150 + heartsLeft() * 25;
+    sfx('win');
+    if (G.idx >= BATTLES.length - 1) {
+      showSheet(`<h2>🎉 THE GRAND PARADE!</h2>
+        <p>Every cottage stands, every goblin is thoroughly shoved, and Pip finally gets his parade.
+        Final score <b>${campaign.score}</b> · chains landed <b>${campaign.chains}</b>.</p>
+        <button class="go" onclick="restartCampaign()">Parade again</button>`);
+    } else {
+      showSheet(`<h2>${G.def.name} saved!</h2>
+        <p>Score <b>${campaign.score}</b>. The village offers one gift before the next lane:</p>
+        <div class="choices">
+          <button class="choice" onclick="pickUpgrade('pipDmg')"><span class="ico">🛡️</span>Pip's shield gets heavier<br><b>+1 shove damage</b></button>
+          <button class="choice" onclick="pickUpgrade('momoMove')"><span class="ico">🍃</span>Momo's boots get breezier<br><b>+1 movement</b></button>
+          <button class="choice" onclick="pickUpgrade('tildaHp')"><span class="ico">🎩</span>Tilda's hat gets taller<br><b>+2 max HP, heal all</b></button>
+        </div>`);
+    }
+    refreshHud(); return true;
   }
   return false;
 }
-/* ---------- drawing helpers ---------- */
-function rr(x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+function showSheet(html) { $('sheet').innerHTML = html; $('overlay').classList.add('on'); }
+function hideSheet() { $('overlay').classList.remove('on'); }
+window.pickUpgrade = k => {
+  campaign.upgrades[k]++;
+  hideSheet(); campaign.battle++;
+  startBattle(campaign.battle, true);
+  if (k === 'tildaHp') for (const h of heroes()) h.hp = h.maxHp;
+  refreshHud();
+};
+window.retryBattle = () => { hideSheet(); startBattle(G.idx, false); };
+window.restartCampaign = () => { hideSheet(); campaign = newCampaign(); startBattle(0, false); };
+
+/* ---------- selection, input, HUD ---------- */
+function select(u) {
+  G.selected = u;
+  if (!u) return;
+  const d = HERO_DEFS[u.kind];
+  $('selName').textContent = `${d.name} ${d.title}`;
+  $('selInfo').innerHTML = `${d.blurb}<br><b>HP ${u.hp}/${u.maxHp}</b> · move ${u.move} · ` +
+    (u.acted ? 'already acted this turn.' : u.moved ? 'moved — now pick a glowing goblin!' : 'blue tiles = walk, glowing goblin = shove.');
 }
-function text(str, x, y, font, color, align) {
-  ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align || "left";
-  ctx.textBaseline = "alphabetic"; ctx.fillText(str, x, y);
+function refreshHud() {
+  $('battleLabel').textContent = `Battle ${G.idx + 1} of ${BATTLES.length} · ${G.def.name}`;
+  $('objective').textContent = foes().length === 0 ? 'Lane clear!' :
+    `Survive ${G.def.turns} turns or clear ${foes().length} goblin${foes().length > 1 ? 's' : ''}!`;
+  const total = Object.keys(G.houses).length * 2;
+  $('hearts').innerHTML = '♥'.repeat(heartsLeft()) + '<span class="lost">' + '♥'.repeat(total - heartsLeft()) + '</span>';
+  $('turnLabel').textContent = `Turn ${Math.min(G.turn, G.def.turns)}/${G.def.turns} · Score ${campaign.score}` +
+    (G.phase === 'foe' ? ' · goblins moving…' : '');
+  $('endTurn').disabled = busy || G.phase !== 'player' || G.over;
+  if (G.selected && !G.selected.dead) select(G.selected);
 }
-const SERIF = 'Georgia, "Times New Roman", serif';
-const SANS = 'Helvetica, Arial, sans-serif';
-let buttons = [];
-function button(id, x, y, w, h, label, fill, fg, enabled) {
-  buttons.push({ id, x, y, w, h, enabled });
-  ctx.save(); ctx.globalAlpha = enabled ? 1 : 0.38;
-  rr(x, y, w, h, 8); ctx.fillStyle = fill; ctx.fill();
-  ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
-  text(label, x + w / 2, y + h / 2 + 6, "bold 17px " + SANS, fg, "center");
-  ctx.restore();
+cv.addEventListener('mousemove', e => {
+  const r = cv.getBoundingClientRect();
+  const mx = (e.clientX - r.left) * cv.width / r.width, my = (e.clientY - r.top) * cv.height / r.height;
+  const tx = Math.floor((mx - BX) / TILE), ty = Math.floor((my - BY) / TILE);
+  hover = inB(tx, ty) ? [tx, ty] : null;
+});
+cv.addEventListener('click', () => {
+  if (!hover || busy || G.phase !== 'player' || G.over) return;
+  const [tx, ty] = hover, clicked = unitAt(tx, ty), sel = G.selected;
+  if (clicked && clicked.side === 'hero') { select(clicked); sfx('pick'); return; }
+  if (!sel || sel.dead) return;
+  if (clicked && clicked.side === 'foe' && attackTargets(sel).includes(clicked)) { heroAttack(sel, clicked); return; }
+  if (HERO_DEFS[sel.kind].burst && clicked && clicked.side === 'foe') return;
+  if (!sel.moved && reachable(sel).has(key(tx, ty))) {
+    G.movedFrom = { u: sel, x: sel.x, y: sel.y };
+    const ox = sel.x, oy = sel.y;
+    sel.x = tx; sel.y = ty; sel.moved = true; sel.face = tx >= ox ? 1 : -1;
+    animateMove(sel, ox, oy); sfx('step'); planFoes(); refreshHud();
+  }
+});
+$('endTurn').onclick = endTurn;
+$('undoBtn').onclick = () => {
+  const m = G.movedFrom;
+  if (!m || busy || m.u.acted) return;
+  const ox = m.u.x, oy = m.u.y;
+  m.u.x = m.x; m.u.y = m.y; m.u.moved = false; G.movedFrom = null;
+  animateMove(m.u, ox, oy); planFoes(); refreshHud();
+};
+$('restartBtn').onclick = () => { if (!busy) { hideSheet(); startBattle(G.idx, false); } };
+$('soundBtn').onclick = () => { soundOn = !soundOn; $('soundBtn').textContent = soundOn ? '♪ Sound on' : '♪ Sound off'; };
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); endTurn(); }
+  if (e.key === 'u' || e.key === 'U') $('undoBtn').click();
+  const i = ['1', '2', '3'].indexOf(e.key);
+  if (i >= 0 && heroes()[i]) select(heroes()[i]);
+});
+/* ---------- juice: motion personality = bouncy parade (anticipation, hop, stagger) ---------- */
+function animateMove(u, ox, oy) {
+  anims.push({ u, x0: ox, y0: oy, x1: u.x, y1: u.y, t: 0, dur: 260 + 90 * (Math.abs(u.x - ox) + Math.abs(u.y - oy)) });
+}
+function lunge(u, target) { u.lunge = { dx: Math.sign(target.x - u.x), dy: Math.sign(target.y - u.y), t: 0 }; }
+function burst(tx, ty, color, n) {
+  for (let i = 0; i < n; i++) particles.push({
+    x: BX + tx * TILE + 18, y: BY + ty * TILE + 16,
+    vx: (rnd() - .5) * 90, vy: -30 - rnd() * 70, life: 0, max: 420 + rnd() * 320, color, s: 2 + (rnd() * 2 | 0) });
+}
+function splash(u) { burst(u.x, u.y, '#7ec8e3', 22); burst(u.x, u.y, '#fffcf0', 10); sfx('splash'); }
+function bonk(tx, ty) { burst(tx, ty, '#f2c14e', 10); floater(tx, ty, 'BONK!', '#bc5215'); sfx('bonk'); shake = Math.max(shake, 2); }
+function ring(tx, ty, color) {
+  for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2;
+    particles.push({ x: BX + tx * TILE + 18, y: BY + ty * TILE + 18, vx: Math.cos(a) * 85, vy: Math.sin(a) * 85,
+      life: 0, max: 380, color: i % 3 ? color : '#f2c14e', s: 2 }); }
+}
+function floater(tx, ty, text, color) {
+  floaters.push({ x: BX + tx * TILE + 18, y: BY + ty * TILE + 2, text, color, life: 0 });
+}
+let bannerState = null;
+function banner(text, color) { bannerState = { text, color, life: 0 }; }
+function sfx(kind) {
+  if (!soundOn) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+    const notes = { pick: [660, .06], step: [330, .05], shove: [180, .14], arrow: [880, .1], burst: [520, .2],
+      hit: [140, .16], bonk: [220, .12], splash: [300, .25], chain: [990, .22], win: [784, .4] };
+    const [f, d] = notes[kind] || [440, .1];
+    o.type = kind === 'hit' || kind === 'shove' ? 'square' : 'triangle';
+    o.frequency.setValueAtTime(f, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(60, f * (kind === 'splash' ? .4 : 1.4)), t + d);
+    g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + d);
+  } catch (e) { /* silent parade */ }
 }
 
-/* ---------- unit sprites (procedural, ink-and-cloak style) ---------- */
+/* ---------- rendering ---------- */
+const tileCenter = (x, y) => [BX + x * TILE + TILE / 2, BY + y * TILE + TILE / 2];
+function drawTile(x, y) {
+  const px = BX + x * TILE, py = BY + y * TILE, t = G.terrain[y][x], h = hash2(x, y);
+  ctx.fillStyle = (x + y) % 2 ? '#8fce4e' : '#84c446';
+  ctx.fillRect(px, py, TILE, TILE);
+  ctx.fillStyle = 'rgba(255,255,240,.20)';
+  for (let i = 0; i < 3; i++) ctx.fillRect(px + 4 + hash2(x * 3 + i, y) * 28, py + 4 + hash2(x, y * 3 + i) * 28, 2, 3);
+  if (h > .86) { ctx.fillStyle = h > .93 ? '#fff3cf' : '#ce5d97';
+    ctx.fillRect(px + 6 + h * 20, py + 8 + h * 16, 3, 3); ctx.fillStyle = '#f2c14e';
+    ctx.fillRect(px + 7 + h * 20, py + 9 + h * 16, 1, 1); }
+  if (t === '~') {
+    ctx.fillStyle = '#4db8d6'; ctx.fillRect(px, py, TILE, TILE);
+    ctx.fillStyle = '#3aa3c4'; ctx.fillRect(px, py + TILE - 6, TILE, 6);
+    ctx.fillStyle = 'rgba(255,252,240,.75)';
+    const wob = Math.sin(timeMs / 420 + x * 1.7 + y) * 3;
+    ctx.fillRect(px + 6 + wob, py + 10, 10, 2); ctx.fillRect(px + 18 - wob, py + 22, 10, 2);
+    if (h > .6) { ctx.fillStyle = '#66800b'; ctx.fillRect(px + 24, py + 6, 8, 5);
+      ctx.fillStyle = '#ce5d97'; ctx.fillRect(px + 27, py + 4, 3, 3); }
+  }
+  ctx.fillStyle = 'rgba(76,122,30,.55)';
+  for (let i = 0; i < 4; i++) { const gx = px + 3 + hash2(x + i * 9, y * 2) * 29, gy = py + 26 + hash2(x * 2, y + i * 7) * 7;
+    ctx.fillRect(gx, gy, 2, 5); ctx.fillRect(gx + 3, gy + 2, 2, 3); }
+  if (t === '~') { ctx.fillStyle = '#e8d9a0';
+    if (terrainAt(x, y - 1) !== '~') ctx.fillRect(px, py, TILE, 3);
+    if (terrainAt(x, y + 1) !== '~') ctx.fillRect(px, py + TILE - 3, TILE, 3);
+    if (terrainAt(x - 1, y) !== '~') ctx.fillRect(px, py, 3, TILE);
+    if (terrainAt(x + 1, y) !== '~') ctx.fillRect(px + TILE - 3, py, 3, TILE); }
+  ctx.strokeStyle = 'rgba(76,122,30,.35)'; ctx.lineWidth = 1;
+  ctx.strokeRect(px + .5, py + .5, TILE - 1, TILE - 1);
+}
+function drawIntent(f) {
+  if (!f.intent || f.intent.tx === null) return;
+  const { tx, ty } = f.intent, px = BX + tx * TILE, py = BY + ty * TILE;
+  const pulse = .55 + .3 * Math.sin(timeMs / 160);
+  ctx.fillStyle = `rgba(209,77,65,${pulse * .45})`; ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
+  ctx.strokeStyle = '#d14d41'; ctx.lineWidth = 2; ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
+  // arrow from goblin to target
+  const [x0, y0] = tileCenter(f.intent.mx, f.intent.my), [x1, y1] = tileCenter(tx, ty);
+  ctx.strokeStyle = 'rgba(160,44,34,.95)'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(x0, y0 - 8);
+  ctx.lineTo(x1 - Math.sign(x1 - x0) * 8, y1 - 8 - Math.sign(y1 - y0) * 8); ctx.stroke();
+  ctx.fillStyle = '#a02c22';
+  ctx.beginPath(); ctx.arc(px + TILE - 8, py + 8, 7, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fffcf0'; ctx.font = 'bold 10px Trebuchet MS'; ctx.textAlign = 'center';
+  ctx.fillText(String(f.intent.dmg), px + TILE - 8, py + 12);
+}
 function drawUnit(u) {
-  const bobY = Math.sin(S.time * 2.4 + u.bob) * 2;
-  const x = u.px, y = u.py + bobY, f = u.face;
+  let gx = u.px, gy = u.py;
+  const hop = Math.abs(Math.sin(timeMs / 300 + u.x * 2 + u.y)) * (u.side === 'hero' && !u.acted && G.phase === 'player' ? 2 : 1);
+  let lx = 0, ly = 0, squash = 1;
+  if (u.lunge) { const k = Math.sin(Math.min(1, u.lunge.t / 240) * Math.PI);
+    lx = u.lunge.dx * 9 * k; ly = u.lunge.dy * 7 * k; squash = 1 - .12 * k; }
+  const cx = BX + gx * TILE + TILE / 2 + lx, bottom = BY + gy * TILE + TILE - 2 - hop + ly;
+  ctx.fillStyle = 'rgba(43,33,24,.28)';
+  ctx.beginPath(); ctx.ellipse(cx, BY + gy * TILE + TILE - 3, 13, 4, 0, 0, 7); ctx.fill();
+  if (u.flash > 0) { ctx.globalAlpha = .55; ctx.fillStyle = '#fffcf0';
+    ctx.beginPath(); ctx.arc(cx, bottom - 16, 17, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+  drawSprite(u.kind, cx, bottom, 3, u.face < 0, squash);
+  // hp hearts
+  for (let i = 0; i < u.maxHp; i++) {
+    ctx.fillStyle = i < u.hp ? (u.side === 'hero' ? '#d14d41' : '#5e409d') : 'rgba(43,33,24,.25)';
+    const hx = cx - u.maxHp * 4.5 + i * 9;
+    ctx.fillRect(hx, bottom - 57, 3, 3); ctx.fillRect(hx + 4, bottom - 57, 3, 3);
+    ctx.fillRect(hx, bottom - 54, 7, 2); ctx.fillRect(hx + 2, bottom - 52, 3, 2);
+  }
+  if (u.side === 'hero' && u.acted) { ctx.fillStyle = 'rgba(255,252,240,.85)';
+    ctx.font = 'bold 11px Trebuchet MS'; ctx.textAlign = 'center'; ctx.fillText('✓', cx + 20, bottom - 42); }
+}
+function draw() {
   ctx.save();
-  if (u.acted && u.side === "hero") ctx.globalAlpha = 0.55;
-  // shadow
-  ctx.fillStyle = "rgba(16,15,15,0.22)";
-  ctx.beginPath(); ctx.ellipse(u.px, u.py + 30, 24, 8, 0, 0, 6.283); ctx.fill();
-  const big = u.kind === "brute" ? 1.35 : 1;
-  ctx.translate(x, y); ctx.scale(f * big, big);
-  ctx.lineWidth = 2.6; ctx.strokeStyle = INK; ctx.lineJoin = "round";
-  const cloak = u.flash > 0 ? "#FFFFFF" : u.color;
-  // cloak / body
-  ctx.fillStyle = cloak;
-  ctx.beginPath();
-  ctx.moveTo(-17, 28); ctx.quadraticCurveTo(-19, -6, -9, -16);
-  ctx.lineTo(10, -16); ctx.quadraticCurveTo(19, -4, 17, 28);
-  ctx.quadraticCurveTo(0, 33, -17, 28); ctx.closePath(); ctx.fill(); ctx.stroke();
-  // belt
-  ctx.fillStyle = "rgba(16,15,15,0.35)"; ctx.fillRect(-14, 8, 28, 5);
-  // head
-  ctx.fillStyle = u.flash > 0 ? "#FFFFFF" : (u.side === "hero" ? "#F2C894" : "#D8C9A8");
-  ctx.beginPath(); ctx.arc(1, -24, 11, 0, 6.283); ctx.fill(); ctx.stroke();
-  if (u.kind === "knight") {
-    ctx.fillStyle = "#B7B5AC"; // steel helm
-    ctx.beginPath(); ctx.arc(1, -26, 12, Math.PI, 0); ctx.lineTo(13, -18); ctx.lineTo(-11, -18);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = RED; ctx.lineWidth = 5; // plume
-    ctx.beginPath(); ctx.moveTo(-2, -38); ctx.quadraticCurveTo(-16, -34, -18, -22); ctx.stroke();
-    ctx.lineWidth = 2.6; ctx.strokeStyle = INK;
-    ctx.fillStyle = "#E6E4D9"; // shield
-    rr(12, -8, 17, 26, 4); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = BLUE; ctx.fillRect(18.5, -4, 4, 18); ctx.fillRect(14, 3, 13, 4);
-    ctx.strokeStyle = "#8A8A80"; ctx.lineWidth = 4; // sword
-    ctx.beginPath(); ctx.moveTo(-14, 2); ctx.lineTo(-27, -16); ctx.stroke();
-  } else if (u.kind === "archer") {
-    ctx.fillStyle = cloak; // hood
-    ctx.beginPath(); ctx.arc(0, -25, 13, Math.PI * 0.95, Math.PI * 2.05);
-    ctx.quadraticCurveTo(14, -14, 8, -13); ctx.lineTo(-9, -13);
-    ctx.quadraticCurveTo(-14, -16, -13, -25); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#3E4A1E"; // shadowed face under hood
-    ctx.beginPath(); ctx.ellipse(2, -22, 8, 9, 0, 0, 6.283); ctx.fill();
-    ctx.fillStyle = "#FFD75E";
-    ctx.beginPath(); ctx.arc(5, -23, 1.8, 0, 6.283); ctx.fill();
-    ctx.beginPath(); ctx.arc(-2, -23, 1.8, 0, 6.283); ctx.fill();
-    ctx.strokeStyle = "#7A4A21"; ctx.lineWidth = 4; ctx.lineCap = "round"; // bow
-    ctx.beginPath(); ctx.arc(18, -4, 23, -1.3, 1.3); ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
-    const btx = 18 + 23 * Math.cos(-1.3), bty = -4 + 23 * Math.sin(-1.3);
-    const bbx = 18 + 23 * Math.cos(1.3), bby = -4 + 23 * Math.sin(1.3);
-    ctx.beginPath(); ctx.moveTo(btx, bty); ctx.lineTo(14, -4); ctx.lineTo(bbx, bby); ctx.stroke();
-    ctx.strokeStyle = "#8A8A80"; ctx.lineWidth = 2.6; // nocked arrow
-    ctx.beginPath(); ctx.moveTo(12, -4); ctx.lineTo(38, -4); ctx.stroke();
-    ctx.fillStyle = RED;
-    ctx.beginPath(); ctx.moveTo(38, -4); ctx.lineTo(31, -8); ctx.lineTo(31, 0); ctx.closePath(); ctx.fill();
-  } else if (u.kind === "mage") {
-    ctx.fillStyle = cloak; // pointed hat
-    ctx.beginPath(); ctx.moveTo(-13, -30); ctx.lineTo(16, -30); ctx.lineTo(-4, -56);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = YELLOW; ctx.beginPath(); ctx.arc(-4, -56, 4, 0, 6.283); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = "#7A4A21"; ctx.lineWidth = 3.6; // staff
-    ctx.beginPath(); ctx.moveTo(17, 26); ctx.lineTo(21, -26); ctx.stroke();
-    ctx.fillStyle = CYAN; ctx.beginPath(); ctx.arc(21, -31, 7, 0, 6.283); ctx.fill(); ctx.stroke();
-  } else if (u.kind === "husk") {
-    // curved horns sweeping outward, bone-white
-    ctx.strokeStyle = "#E6E4D9"; ctx.lineWidth = 6; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(-7, -30); ctx.quadraticCurveTo(-24, -34, -26, -18); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(9, -30); ctx.quadraticCurveTo(25, -34, 27, -18); ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(-7, -30); ctx.quadraticCurveTo(-24, -34, -26, -18); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(9, -30); ctx.quadraticCurveTo(25, -34, 27, -18); ctx.stroke();
-    // snarling mouth with fangs
-    ctx.fillStyle = "#5A1610";
-    ctx.beginPath(); ctx.ellipse(1, -16, 7, 4.4, 0, 0, 6.283); ctx.fill();
-    ctx.fillStyle = "#FFFCF0";
-    for (const fx of [-4, 1, 6]) {
-      ctx.beginPath(); ctx.moveTo(fx - 2, -19); ctx.lineTo(fx, -13.5); ctx.lineTo(fx + 2, -19);
+  if (shake > 0) ctx.translate((rnd() - .5) * shake * 2, (rnd() - .5) * shake * 2);
+  // meadow surround
+  const grad = ctx.createLinearGradient(0, 0, 0, 320);
+  grad.addColorStop(0, '#a5dd6a'); grad.addColorStop(1, '#79b83e');
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, 384, 320);
+  for (let i = 0; i < 90; i++) {
+    const x = hash2(i, 7) * 384, y = hash2(3, i) * 320;
+    if (x > BX - 6 && x < BX + N * TILE + 6 && y > BY - 6 && y < BY + N * TILE + 6) continue;
+    ctx.fillStyle = i % 5 ? 'rgba(255,255,240,.5)' : '#ce5d97'; ctx.fillRect(x, y, 2, 2);
+  }
+  drawSprite('tree', 24, 70, 2); drawSprite('tree', 362, 96, 2, true);
+  drawSprite('tree', 22, 300, 2, true); drawSprite('tree', 364, 292, 2);
+  drawSprite('house', 362, 210, 2);
+  // board frame
+  ctx.fillStyle = '#7a4a21'; ctx.fillRect(BX - 5, BY - 5, N * TILE + 10, N * TILE + 10);
+  ctx.fillStyle = '#a06a35'; ctx.fillRect(BX - 5, BY - 5, N * TILE + 10, 3);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) drawTile(x, y);
+  // move range
+  const sel = G.selected;
+  if (sel && !sel.dead && G.phase === 'player' && !busy && !sel.moved) {
+    for (const k of reachable(sel).keys()) {
+      const [x, y] = k.split(',').map(Number);
+      ctx.fillStyle = 'rgba(32,94,166,.45)'; ctx.fillRect(BX + x * TILE + 2, BY + y * TILE + 2, TILE - 4, TILE - 4);
+      ctx.fillStyle = 'rgba(255,252,240,.95)'; ctx.beginPath();
+      const dcx = BX + x * TILE + 18, dcy = BY + y * TILE + 18;
+      ctx.moveTo(dcx, dcy - 5); ctx.lineTo(dcx + 5, dcy); ctx.lineTo(dcx, dcy + 5); ctx.lineTo(dcx - 5, dcy);
       ctx.closePath(); ctx.fill();
     }
-    // torn cloak stripes + claws
-    ctx.strokeStyle = "rgba(16,15,15,0.4)"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(-12, 2); ctx.lineTo(12, 10); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-12, 14); ctx.lineTo(12, 22); ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 3;
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
-      ctx.beginPath(); ctx.moveTo(s * 16, 12 + i * 5); ctx.lineTo(s * 27, 9 + i * 6); ctx.stroke();
-    }
-  } else if (u.kind === "spitter") {
-    ctx.fillStyle = u.flash > 0 ? "#FFFFFF" : "#E8A13A"; // throat sac
-    ctx.beginPath(); ctx.ellipse(4, -4, 12, 14, 0, 0, 6.283); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = GREEN; // acid bubbles in sac
-    for (const [bx2, by2, br] of [[0, -10, 3], [8, -2, 4], [1, 4, 2.6]]) {
-      ctx.beginPath(); ctx.arc(bx2, by2, br, 0, 6.283); ctx.fill();
-    }
-    ctx.fillStyle = INK; // open mouth
-    ctx.beginPath(); ctx.ellipse(8, -23, 6, 8, 0, 0, 6.283); ctx.fill();
-    ctx.fillStyle = GREEN;
-    ctx.beginPath(); ctx.arc(8, -20, 3.2, 0, 6.283); ctx.fill();
-    ctx.strokeStyle = INK; ctx.lineWidth = 2.6; // eye stalks
-    ctx.beginPath(); ctx.moveTo(-4, -32); ctx.lineTo(-9, -42); ctx.stroke();
-    ctx.fillStyle = "#FFD75E";
-    ctx.beginPath(); ctx.arc(-9, -44, 4, 0, 6.283); ctx.fill(); ctx.stroke();
-  } else if (u.kind === "brute") {
-    // great anchor carried on the shoulder, clear of the body
-    ctx.strokeStyle = "#3A3A34"; ctx.lineWidth = 6; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(-24, -44); ctx.lineTo(-24, 16); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-36, -30); ctx.lineTo(-12, -30); ctx.stroke();
-    ctx.beginPath(); ctx.arc(-24, 6, 15, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
-    ctx.lineWidth = 3.4;
-    ctx.beginPath(); ctx.arc(-24, -52, 7, 0, 6.283); ctx.stroke();
-    ctx.lineWidth = 2.6; ctx.strokeStyle = INK;
-    ctx.fillStyle = "#B7B5AC"; // iron brow + jaw guard
-    ctx.fillRect(-11, -35, 26, 8); ctx.strokeRect(-11, -35, 26, 8);
-    ctx.fillStyle = "#8E8B80"; ctx.fillRect(-8, -14, 20, 6); ctx.strokeRect(-8, -14, 20, 6);
   }
-  // eyes
-  ctx.fillStyle = u.side === "hero" ? INK : "#FFD75E";
-  ctx.beginPath(); ctx.arc(5, -24, u.side === "hero" ? 2.1 : 2.9, 0, 6.283); ctx.fill();
-  if (u.kind !== "spitter") { ctx.beginPath(); ctx.arc(-3, -24, u.side === "hero" ? 2.1 : 2.9, 0, 6.283); ctx.fill(); }
-  if (u.side === "foe") { // angry brows
-    ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(-7, -30); ctx.lineTo(-1, -27); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(9, -30); ctx.lineTo(3, -27); ctx.stroke();
+  for (const f of foes()) drawIntent(f);
+  // terrain props + houses (sorted with units by row for overlap)
+  const drawables = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const t = G.terrain[y][x];
+    if (t === 'H' || t === 'T' || t === 'R') drawables.push({ y, fn: () => {
+      const cx = BX + x * TILE + 18, bottom = BY + y * TILE + TILE - 1;
+      ctx.fillStyle = 'rgba(43,33,24,.25)';
+      ctx.beginPath(); ctx.ellipse(cx, bottom, 14, 4, 0, 0, 7); ctx.fill();
+      if (t === 'H') {
+        drawSprite('house', cx, bottom, 3);
+        const hp = G.houses[key(x, y)];
+        for (let i = 0; i < 2; i++) { ctx.fillStyle = i < hp ? '#d14d41' : 'rgba(43,33,24,.3)';
+          ctx.fillRect(cx - 8 + i * 9, bottom - 50, 7, 6); }
+        if (hp <= 0) { ctx.fillStyle = 'rgba(43,33,24,.45)'; ctx.fillRect(BX + x * TILE + 3, BY + y * TILE + 3, TILE - 6, TILE - 6); }
+      } else drawSprite(t === 'T' ? 'tree' : 'rock', cx, bottom, 3);
+    }});
+  }
+  for (const u of G.units) if (!u.dead) drawables.push({ y: u.py, fn: () => drawUnit(u) });
+  drawables.sort((a, b) => a.y - b.y).forEach(d => d.fn());
+  // attackable glow + selection ring + hover
+  if (sel && !sel.dead && G.phase === 'player' && !busy) {
+    for (const t of attackTargets(sel)) {
+      const px = BX + t.x * TILE, py = BY + t.y * TILE;
+      ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 3;
+      ctx.strokeRect(px + 1 + Math.sin(timeMs / 130) * 1.5, py + 1, TILE - 2, TILE - 2);
+    }
+    ctx.strokeStyle = '#fffcf0'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(BX + sel.px * TILE + 18, BY + sel.py * TILE + TILE - 3, 16, 6, 0, 0, 7); ctx.stroke();
+  }
+  if (hover) { ctx.strokeStyle = 'rgba(255,252,240,.9)'; ctx.lineWidth = 2;
+    ctx.strokeRect(BX + hover[0] * TILE + 1, BY + hover[1] * TILE + 1, TILE - 2, TILE - 2); }
+  for (const p of particles) { ctx.globalAlpha = 1 - p.life / p.max; ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center';
+  for (const f of floaters) {
+    ctx.globalAlpha = 1 - f.life / 900; ctx.font = '900 13px Trebuchet MS';
+    ctx.strokeStyle = '#fffcf0'; ctx.lineWidth = 3; ctx.strokeText(f.text, f.x, f.y - f.life / 22);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y - f.life / 22);
+  }
+  ctx.globalAlpha = 1;
+  if (bannerState) {
+    const k = bannerState.life / 1100, scale = k < .18 ? .6 + k / .18 * .55 : 1.15 - Math.max(0, k - .7) * .4;
+    ctx.save(); ctx.translate(192, 104); ctx.scale(scale, scale);
+    ctx.globalAlpha = k > .8 ? 1 - (k - .8) / .2 : 1;
+    ctx.font = '900 34px Trebuchet MS'; ctx.textAlign = 'center';
+    ctx.strokeStyle = '#fffcf0'; ctx.lineWidth = 7; ctx.strokeText(bannerState.text, 0, 0);
+    ctx.fillStyle = bannerState.color; ctx.fillText(bannerState.text, 0, 0);
+    ctx.restore(); ctx.globalAlpha = 1;
   }
   ctx.restore();
-  // HP bar + number
-  const bw = 46, bx = u.px - bw / 2, by = u.py - 58 * (u.kind === "brute" ? 1.3 : 1);
-  ctx.fillStyle = "rgba(255,252,240,0.92)"; rr(bx - 2, by - 2, bw + 4, 11, 4); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.stroke();
-  ctx.fillStyle = u.hp / u.maxhp > 0.4 ? GREEN : RED;
-  if (u.hp > 0) ctx.fillRect(bx, by, bw * Math.max(0, u.hp / u.maxhp), 7);
-  ctx.fillStyle = "rgba(255,252,240,0.95)"; rr(u.px - 17, by - 3, 34, 13, 6); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.stroke();
-  text(u.hp + "/" + u.maxhp, u.px, by + 7, "bold 10px " + SANS, INK, "center");
-  if (u.acted && u.side === "hero") { // done check
-    ctx.strokeStyle = GREEN; ctx.lineWidth = 3.4;
-    ctx.beginPath(); ctx.moveTo(u.px - 26, u.py - 34); ctx.lineTo(u.px - 20, u.py - 27);
-    ctx.lineTo(u.px - 9, u.py - 41); ctx.stroke();
-  }
-  // intent badge
-  if (u.side === "foe" && u.intent && u.intent.willHit && S.phase !== "title") {
-    const ix = u.px + 26, iy = u.py - 44;
-    ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(ix, iy, 12, 0, 6.283); ctx.fill();
-    ctx.strokeStyle = PAPER; ctx.lineWidth = 2; ctx.stroke();
-    text("!" + u.intent.dmg, ix, iy + 5, "bold 13px " + SANS, PAPER, "center");
-  }
 }
-/* ---------- board + previews ---------- */
-function drawBoard() {
-  const dir = DIRS[S.gravIdx];
-  // frame
-  ctx.fillStyle = INK; rr(BX - 14, BY - 14, COLS * TILE + 28, ROWS * TILE + 28, 10); ctx.fill();
-  ctx.fillStyle = "#3A352C"; rr(BX - 8, BY - 8, COLS * TILE + 16, ROWS * TILE + 16, 7); ctx.fill();
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    const px = BX + x * TILE, py = BY + y * TILE;
-    ctx.fillStyle = (x + y) % 2 ? "#EFE3C8" : "#F7EED6";
-    ctx.fillRect(px, py, TILE, TILE);
-    ctx.strokeStyle = "rgba(122,90,40,0.25)"; ctx.lineWidth = 1;
-    ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
-    // deterministic ground dressing: pebbles, tufts, cracks
-    const hsh = (x * 31 + y * 57) % 11;
-    ctx.save();
-    if (hsh === 3) {
-      ctx.strokeStyle = "rgba(102,128,11,0.55)"; ctx.lineWidth = 2; ctx.lineCap = "round";
-      for (let i = 0; i < 4; i++) {
-        ctx.beginPath(); ctx.moveTo(px + 14 + i * 5, py + 66);
-        ctx.quadraticCurveTo(px + 12 + i * 5, py + 54, px + 9 + i * 6, py + 50); ctx.stroke();
-      }
-    } else if (hsh === 7) {
-      ctx.fillStyle = "rgba(122,90,40,0.35)";
-      ctx.beginPath(); ctx.ellipse(px + 56, py + 60, 7, 4, 0.4, 0, 6.283); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(px + 66, py + 52, 4.5, 3, -0.3, 0, 6.283); ctx.fill();
-    } else if (hsh === 9) {
-      ctx.strokeStyle = "rgba(122,90,40,0.4)"; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(px + 10, py + 18); ctx.lineTo(px + 26, py + 28);
-      ctx.lineTo(px + 22, py + 40); ctx.stroke();
-    }
-    ctx.restore();
-    if (S.spikes.has(key(x, y))) {
-      ctx.fillStyle = "#4A4238"; ctx.fillRect(px + 3, py + 3, TILE - 6, TILE - 6);
-      ctx.fillStyle = "#C9C9BE"; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-        const sx = px + 14 + i * 25, sy = py + 58 - j * 4;
-        ctx.beginPath(); ctx.moveTo(sx - 9, py + 64); ctx.lineTo(sx, py + 22 + j * 7);
-        ctx.lineTo(sx + 9, py + 64); ctx.closePath(); ctx.fill(); ctx.stroke();
-      }
-      text("SPIKES -2", px + TILE / 2, py + 16, "bold 10px " + SANS, "#E8D9B0", "center");
-    }
-    if (S.walls.has(key(x, y))) {
-      ctx.fillStyle = "#8E8B80"; rr(px + 5, py + 8, TILE - 10, TILE - 13, 6); ctx.fill();
-      ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.stroke();
-      ctx.fillStyle = "#A9A69A"; rr(px + 5, py + 8, TILE - 10, 20, 6); ctx.fill();
-      ctx.strokeStyle = "rgba(16,15,15,0.45)"; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(px + 14, py + 40); ctx.lineTo(px + 34, py + 52);
-      ctx.lineTo(px + 30, py + 64); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(px + 52, py + 34); ctx.lineTo(px + 44, py + 50); ctx.stroke();
-      text("ANCHOR", px + TILE / 2, py + 23, "bold 10px " + SANS, "#3A352C", "center");
-    }
-  }
-  // gravity chevrons on the pull edge
-  ctx.save(); ctx.fillStyle = ORANGE;
-  const pulse = 0.55 + 0.45 * Math.sin(S.time * 4);
-  ctx.globalAlpha = pulse;
-  for (let i = 0; i < (dir.dy ? COLS : ROWS); i++) {
-    let cx, cy;
-    if (dir.dy === 1) { cx = tileCX(i); cy = BY + ROWS * TILE + 22; }
-    else if (dir.dy === -1) { cx = tileCX(i); cy = BY - 22; }
-    else if (dir.dx === -1) { cx = BX - 24; cy = tileCY(i); }
-    else { cx = BX + COLS * TILE + 24; cy = tileCY(i); }
-    text(dir.arrow, cx, cy + 7, "bold 20px " + SANS, ORANGE, "center");
-  }
-  ctx.restore();
-  if (S.phase === "title") return;
-  // enemy intent target tiles
-  for (const u of S.units) {
-    if (u.side !== "foe" || u.dead || !u.intent || !u.intent.willHit) continue;
-    const t = u.intent.target;
-    ctx.save();
-    ctx.fillStyle = "rgba(175,48,41,0.20)";
-    ctx.fillRect(BX + t.x * TILE + 3, BY + t.y * TILE + 3, TILE - 6, TILE - 6);
-    ctx.strokeStyle = RED; ctx.lineWidth = 2.4; ctx.setLineDash([7, 5]);
-    ctx.strokeRect(BX + t.x * TILE + 4, BY + t.y * TILE + 4, TILE - 8, TILE - 8);
-    ctx.restore();
-  }
-  // hovered foe: show its planned destination
-  const hu = S.hoverUnit;
-  if (hu && hu.side === "foe" && hu.intent) {
-    const d = hu.intent.dest;
-    ctx.strokeStyle = RED; ctx.lineWidth = 3;
-    ctx.strokeRect(BX + d.x * TILE + 7, BY + d.y * TILE + 7, TILE - 14, TILE - 14);
-    ctx.save(); ctx.globalAlpha = 0.45; drawUnitGhost(hu, tileCX(d.x), tileCY(d.y)); ctx.restore();
-    text("intent", tileCX(d.x), tileCY(d.y) + 46, "bold 12px " + SANS, RED, "center");
-  }
-  // selected hero ranges
-  const sel = S.sel;
-  if (sel && S.phase === "player" && !sel.acted) {
-    if (!S.moved) {
-      const { dist } = reachable(sel);
-      for (const k of dist.keys()) {
-        const [x, y] = k.split(",").map(Number);
-        if (x === sel.x && y === sel.y) continue;
-        ctx.fillStyle = "rgba(32,94,166,0.30)";
-        ctx.beginPath(); ctx.arc(tileCX(x), tileCY(y), 11, 0, 6.283); ctx.fill();
-        ctx.fillStyle = "#FFFCF0"; ctx.beginPath(); ctx.arc(tileCX(x), tileCY(y), 4, 0, 6.283); ctx.fill();
-        ctx.strokeStyle = BLUE; ctx.lineWidth = 2; ctx.stroke();
-        if (S.spikes.has(k)) text("-2", tileCX(x), tileCY(y) + 4, "bold 11px " + SANS, RED, "center");
-      }
-    }
-    for (const foe of S.units.filter(u => u.side === "foe" && !u.dead)) {
-      if (manhattan(sel, foe) <= sel.range) {
-        ctx.strokeStyle = RED; ctx.lineWidth = 3.4;
-        ctx.beginPath(); ctx.arc(foe.px, foe.py + 4, 34, 0, 6.283); ctx.stroke();
-        text("HIT -" + sel.dmg, foe.px, foe.py + 52, "bold 13px " + SANS, RED, "center");
-      }
-    }
-    // hover preview: path + post-gravity ghost
-    if (S.hover && !S.moved) {
-      const path = pathTo(sel, S.hover.x, S.hover.y);
-      if (path && path.length > 1) {
-        ctx.strokeStyle = BLUE; ctx.lineWidth = 4; ctx.setLineDash([2, 9]); ctx.lineCap = "round";
-        ctx.beginPath(); ctx.moveTo(sel.px, sel.py);
-        for (const [x, y] of path.slice(1)) ctx.lineTo(tileCX(x), tileCY(y));
-        ctx.stroke(); ctx.setLineDash([]);
-        const dest = slideDest(sel, S.hover.x, S.hover.y, dir);
-        if (dest.steps > 0) {
-          ctx.strokeStyle = ORANGE; ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.moveTo(tileCX(S.hover.x), tileCY(S.hover.y));
-          ctx.lineTo(tileCX(dest.x), tileCY(dest.y)); ctx.stroke();
-          ctx.save(); ctx.globalAlpha = 0.5; drawUnitGhost(sel, tileCX(dest.x), tileCY(dest.y)); ctx.restore();
-          ctx.strokeStyle = ORANGE; ctx.lineWidth = 3; ctx.setLineDash([6, 5]);
-          ctx.beginPath(); ctx.ellipse(tileCX(dest.x), tileCY(dest.y) + 28, 30, 11, 0, 0, 6.283); ctx.stroke();
-          ctx.setLineDash([]);
-          const danger = S.spikes.has(key(dest.x, dest.y));
-          text("gravity " + dir.arrow + (danger ? "  SPIKES -2!" : ""),
-               tileCX(dest.x), tileCY(dest.y) - 44, "bold 14px " + SANS, danger ? RED : ORANGE, "center");
-        }
-      }
-    }
-    // hover foe in range: push / splash preview
-    if (hu && hu.side === "foe" && manhattan(sel, hu) <= sel.range) {
-      if (KINDS[sel.kind].push) {
-        const dx = Math.sign(hu.x - sel.x), dy = Math.sign(hu.y - sel.y);
-        const nx = hu.x + dx, ny = hu.y + dy;
-        ctx.strokeStyle = ORANGE; ctx.lineWidth = 5;
-        ctx.beginPath(); ctx.moveTo(hu.px, hu.py); ctx.lineTo(tileCX(nx), tileCY(ny)); ctx.stroke();
-        text(blocked(nx, ny, hu) ? "PUSH: CRUSHED -1 extra" :
-             (S.spikes.has(key(nx, ny)) ? "PUSH ONTO SPIKES -2!" : "PUSH"),
-             hu.px, hu.py - 72, "bold 14px " + SANS, ORANGE, "center");
-      }
-      if (KINDS[sel.kind].splash) {
-        for (const o of S.units.filter(u => u.side === "foe" && !u.dead && manhattan(u, hu) === 1)) {
-          ctx.strokeStyle = PURPLE; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(o.px, o.py + 4, 30, 0, 6.283); ctx.stroke();
-          text("SPLASH -1", o.px, o.py + 52, "bold 12px " + SANS, PURPLE, "center");
-        }
-      }
-    }
-  }
-  // slide trails
-  for (const tr of S.trails) {
-    ctx.save(); ctx.globalAlpha = Math.max(0, 0.55 - tr.t * 0.5);
-    ctx.strokeStyle = tr.color; ctx.lineWidth = 7; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1 + 18); ctx.lineTo(tr.x2, tr.y2 + 18); ctx.stroke();
-    ctx.restore();
-  }
-}
-function drawUnitGhost(u, gx, gy) {
-  ctx.save();
-  ctx.fillStyle = u.color;
-  ctx.beginPath(); ctx.ellipse(gx, gy + 6, 19, 26, 0, 0, 6.283); ctx.fill();
-  ctx.fillStyle = "#F2C894";
-  ctx.beginPath(); ctx.arc(gx, gy - 24, 11, 0, 6.283); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-  ctx.beginPath(); ctx.ellipse(gx, gy + 6, 19, 26, 0, 0, 6.283); ctx.stroke();
-  ctx.restore();
-}
-/* ---------- side panel ---------- */
-const COACH = [
-  "1 · Click SER BRAM, the blue knight.",
-  "2 · Blue dots are his move. Hover one: the orange ghost shows where gravity will carry him. Click to move.",
-  "3 · Red rings are attacks. Hover a foe to preview damage and the shove. Click to strike — or press WAIT.",
-  "4 · Red dashed tiles are enemy intent: exactly who gets hit, and for how much. Then press END TURN and watch gravity turn.",
-  "",
-];
-function drawPanel() {
-  const dir = DIRS[S.gravIdx];
-  ctx.fillStyle = PAPER; rr(PX, 30, 500, 660, 12); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.stroke();
-  text("GRAVITY KNIGHTS", PX + 26, 78, "bold 34px " + SERIF, INK);
-  text("the world takes a turn, too", PX + 27, 104, "italic 16px " + SERIF, "#6B6250");
-  ctx.fillStyle = ORANGE; ctx.fillRect(PX + 26, 116, 448, 3);
-  text(WAVES[S.wave].title, PX + 26, 146, "bold 17px " + SANS, INK);
-  text("Round " + S.round + "   ·   Foes left " +
-       S.units.filter(u => u.side === "foe" && !u.dead).length,
-       PX + 474, 146, "15px " + SANS, "#6B6250", "right");
-  // gravity compass
-  rr(PX + 26, 162, 448, 74, 9); ctx.fillStyle = "#F2EAD8"; ctx.fill();
-  ctx.strokeStyle = "#C9B48A"; ctx.lineWidth = 1.6; ctx.stroke();
-  text("NEXT GRAVITY PULSE", PX + 42, 188, "bold 13px " + SANS, "#6B6250");
-  text(dir.name + " " + dir.arrow, PX + 42, 220, "bold 30px " + SERIF, ORANGE);
-  text("after foes act, EVERYONE slides", PX + 205, 190, "13.5px " + SANS, INK);
-  text(dir.name.toLowerCase() + " until stopped. Walls anchor,", PX + 205, 208, "13.5px " + SANS, INK);
-  text("spikes bite, then gravity rotates.", PX + 205, 226, "13.5px " + SANS, "#6B6250");
-  // hero roster
-  let ry = 252;
-  for (const h of S.units.filter(u => u.side === "hero")) {
-    const isSel = S.sel === h;
-    rr(PX + 26, ry, 448, 52, 8);
-    ctx.fillStyle = h.dead ? "#E4DDD0" : isSel ? "#EAF0F7" : "#FFFFFF"; ctx.fill();
-    ctx.strokeStyle = isSel ? BLUE : "#D8C9A8"; ctx.lineWidth = isSel ? 3 : 1.6; ctx.stroke();
-    ctx.fillStyle = h.color; ctx.beginPath(); ctx.arc(PX + 52, ry + 26, 15, 0, 6.283); ctx.fill();
-    ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
-    text(h.name, PX + 78, ry + 24, "bold 16px " + SANS, h.dead ? "#8A8172" : INK);
-    text(KINDS[h.kind].role + " · dmg " + h.dmg + " · move " + h.move,
-         PX + 78, ry + 43, "13px " + SANS, "#6B6250");
-    text(h.dead ? "FALLEN" : h.acted ? "done" : "HP " + h.hp + "/" + h.maxhp,
-         PX + 458, ry + 32, "bold 15px " + SANS, h.dead ? RED : h.acted ? GREEN : INK, "right");
-    ry += 60;
-  }
-  // inspector: hovered or selected unit
-  const focus = S.hoverUnit || S.sel;
-  rr(PX + 26, ry + 4, 448, 86, 8); ctx.fillStyle = "#100F0F"; ctx.fill();
-  if (focus) {
-    const k = KINDS[focus.kind];
-    text(focus.name + "  —  " + k.role, PX + 42, ry + 32, "bold 16px " + SANS, PAPER);
-    let line = "HP " + Math.max(0, focus.hp) + "/" + focus.maxhp + " · dmg " + focus.dmg +
-               " · move " + focus.move + " · range " + focus.range;
-    if (k.push) line += " · shoves foes 1 tile";
-    if (k.splash) line += " · splash -1 around target";
-    if (k.heavy) line += " · heavy: gravity moves it only 1";
-    text(line, PX + 42, ry + 56, "14px " + SANS, "#E8D9B0");
-    if (focus.side === "foe" && focus.intent) {
-      text(focus.intent.willHit
-        ? "INTENT: strikes " + focus.intent.target.name + " for " + focus.intent.dmg + " (red dashed tile)"
-        : "INTENT: advances toward " + focus.intent.target.name + ", no strike this round",
-        PX + 42, ry + 78, "bold 14px " + SANS, focus.intent.willHit ? "#F0A49C" : "#B9C9A8");
-    } else if (focus.side === "hero") {
-      const dest = slideDest(focus, focus.x, focus.y, dir);
-      text("If gravity pulsed now: slides " + dir.name.toLowerCase() + " " + dest.steps +
-           " tile" + (dest.steps === 1 ? "" : "s") +
-           (S.spikes.has(key(dest.x, dest.y)) ? " ONTO SPIKES -2!" : ""),
-           PX + 42, ry + 78, "bold 14px " + SANS, ORANGE);
-    }
-  } else {
-    text("Hover any unit to inspect it.", PX + 42, ry + 36, "15px " + SANS, PAPER);
-    text("Nothing is hidden: intents, damage and gravity are all previewed.",
-         PX + 42, ry + 60, "14px " + SANS, "#E8D9B0");
-  }
-  // buttons + log
-  const by = ry + 104;
-  const canAct = S.phase === "player";
-  button("wait", PX + 26, by, 140, 48, "WAIT", PAPER, INK, canAct && !!S.sel && !S.sel.acted);
-  button("end", PX + 182, by, 292, 48, "END TURN  " + dir.arrow + " gravity", ORANGE, PAPER, canAct);
-  let ly = by + 76;
-  for (const entry of S.log.slice(0, 3)) {
-    text("· " + entry, PX + 26, ly, "13.5px " + SANS, "#6B6250"); ly += 19;
-  }
-  text("Click select / move / attack · 1-3 pick hero · Space end turn · R restart",
-       PX + 26, 678, "12.5px " + SANS, "#8A8172");
-}
-/* ---------- overlays ---------- */
-function drawOverlays() {
-  if (S.banner && S.banner.t < 1.6) {
-    const a = S.banner.t < 0.15 ? S.banner.t / 0.15 : S.banner.t > 1.25 ? (1.6 - S.banner.t) / 0.35 : 1;
-    ctx.save(); ctx.globalAlpha = Math.max(0, a);
-    ctx.fillStyle = INK; rr(96, 300, 596, 76, 12); ctx.fill();
-    ctx.strokeStyle = S.banner.color; ctx.lineWidth = 3; ctx.stroke();
-    text(S.banner.text, 394, 348, "bold 30px " + SERIF, PAPER, "center");
-    ctx.restore();
-  }
-  if (S.phase === "player" && S.coach < 4 && S.wave === 0) {
-    ctx.fillStyle = INK; rr(64, 652, 624, 44, 9); ctx.fill();
-    ctx.strokeStyle = YELLOW; ctx.lineWidth = 2; ctx.stroke();
-    wrapText(COACH[S.coach], 82, 672, 592, 15, PAPER);
-  }
-  if (S.phase === "title") {
-    ctx.fillStyle = "rgba(16,15,15,0.45)"; ctx.fillRect(0, 0, W, H);
-    rr(110, 96, 580, 528, 14); ctx.fillStyle = PAPER; ctx.fill();
-    ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.stroke();
-    text("GRAVITY", 400, 182, "bold 64px " + SERIF, INK, "center");
-    text("KNIGHTS", 400, 244, "bold 64px " + SERIF, ORANGE, "center");
-    ctx.fillStyle = INK; ctx.fillRect(250, 264, 300, 3);
-    const lines = [
-      "A turn-based tactics duel where the",
-      "battlefield itself takes a turn.",
-      "",
-      "Move and strike with three heroes. Foes",
-      "telegraph every blow. Then gravity turns",
-      "clockwise — and EVERYONE slides.",
-      "",
-      "Shove foes onto spikes. Anchor behind",
-      "walls. Read the orange ghost before you",
-      "commit. Clear three waves.",
-    ];
-    lines.forEach((l, i) => text(l, 400, 300 + i * 23, "17px " + SERIF, INK, "center"));
-    button("start", 270, 548, 260, 54, "BEGIN THE TILT", ORANGE, PAPER, true);
-  }
-  if (S.phase === "over") {
-    ctx.fillStyle = "rgba(16,15,15,0.55)"; ctx.fillRect(0, 0, W, H);
-    rr(300, 190, 680, 320, 14); ctx.fillStyle = PAPER; ctx.fill();
-    ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.stroke();
-    text(S.won ? "THE FIELD RESTS" : "THE KNIGHTS FALL", 640, 280,
-         "bold 48px " + SERIF, S.won ? GREEN : RED, "center");
-    const hpLeft = S.units.filter(u => u.side === "hero").reduce((s, u) => s + Math.max(0, u.hp), 0);
-    text(S.won ? "Three waves cleared. Gravity, mastered." : "Gravity is patient. So are the husks.",
-         640, 326, "italic 19px " + SERIF, INK, "center");
-    text("Foes felled " + S.kills + "   ·   Hero HP remaining " + hpLeft +
-         "   ·   Wave " + (S.wave + 1) + " of 3", 640, 372, "17px " + SANS, INK, "center");
-    button("again", 500, 408, 280, 54, "PLAY AGAIN (R)", ORANGE, PAPER, true);
-  }
-}
-function wrapText(str, x, y, maxW, size, color) {
-  ctx.font = "bold " + size + "px " + SANS;
-  const words = str.split(" "); let line = "", ly = y;
-  for (const w of words) {
-    if (ctx.measureText(line + w).width > maxW && line) {
-      text(line, x, ly, "bold " + size + "px " + SANS, color); line = ""; ly += size + 4;
-    }
-    line += w + " ";
-  }
-  text(line.trim(), x, ly, "bold " + size + "px " + SANS, color);
-}
-/* ---------- input ---------- */
-function canvasPos(ev) {
-  const r = cv.getBoundingClientRect();
-  return { x: (ev.clientX - r.left) * W / r.width, y: (ev.clientY - r.top) * H / r.height };
-}
-function tileAtPos(p) {
-  const x = Math.floor((p.x - BX) / TILE), y = Math.floor((p.y - BY) / TILE);
-  return inBoard(x, y) ? { x, y } : null;
-}
-cv.addEventListener("mousemove", ev => {
-  const p = canvasPos(ev); S.hover = tileAtPos(p);
-  S.hoverUnit = S.hover ? unitAt(S.hover.x, S.hover.y) : null;
-});
-cv.addEventListener("click", async ev => {
-  const p = canvasPos(ev);
-  for (const b of buttons) {
-    if (b.enabled && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
-      if (b.id === "start") { S.phase = "player"; sfx.select(); }
-      if (b.id === "again") restart();
-      if (b.id === "end" && S.phase === "player") { if (S.coach === 3) S.coach = 4; foeTurn(); }
-      if (b.id === "wait" && S.sel) {
-        S.sel.acted = true; log(S.sel.name + " holds position."); S.sel = null; S.moved = false;
-        if (S.coach === 2) S.coach = 3;
-      }
-      return;
-    }
-  }
-  if (S.phase !== "player") return;
-  const t = tileAtPos(p); if (!t) return;
-  const clicked = unitAt(t.x, t.y);
-  if (clicked && clicked.side === "hero" && !clicked.acted) {
-    S.sel = clicked; S.moved = false; sfx.select();
-    if (S.coach === 0) S.coach = 1;
-    return;
-  }
-  const sel = S.sel; if (!sel || sel.acted) return;
-  if (clicked && clicked.side === "foe" && manhattan(sel, clicked) <= sel.range) {
-    heroAttack(sel, clicked); return;
-  }
-  if (!S.moved) {
-    const path = pathTo(sel, t.x, t.y);
-    if (path && path.length > 1) {
-      S.phase = "anim"; sfx.move();
-      await walkPath(sel, path);
-      spikeCheck(sel); S.moved = true;
-      computeIntents();
-      if (!checkEnd()) S.phase = "player";
-      if (S.coach === 1) S.coach = 2;
-    }
-  }
-});
-window.addEventListener("keydown", ev => {
-  if (ev.key === "r" || ev.key === "R") restart();
-  if (S.phase === "title" && (ev.key === " " || ev.key === "Enter")) S.phase = "player";
-  if (S.phase !== "player") return;
-  if (ev.key === " " || ev.key === "Enter") { ev.preventDefault(); foeTurn(); }
-  if (ev.key === "Escape") { S.sel = null; S.moved = false; }
-  const idx = ["1", "2", "3"].indexOf(ev.key);
-  if (idx >= 0) {
-    const h = S.units.filter(u => u.side === "hero")[idx];
-    if (h && !h.dead && !h.acted) { S.sel = h; S.moved = false; sfx.select(); }
-  }
-});
-function restart() {
-  const coachDone = S && S.coach >= 4;
-  S = freshState(); anims = []; setupWave(0, false);
-  S.phase = "player"; S.coach = coachDone ? 4 : 0;
-  log("Wave I. Gravity will pull SOUTH first.");
-}
-/* ---------- main loop ---------- */
 let lastT = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-  S.time += dt; stepAnims(dt);
-  for (const u of S.units) if (u.flash > 0) u.flash -= dt;
-  if (S.banner) S.banner.t += dt;
-  S.trails = S.trails.filter(tr => (tr.t += dt) < 1.1);
-  S.particles = S.particles.filter(p => (p.t += dt) < p.life);
-  for (const p of S.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt; }
-  S.floaters = S.floaters.filter(f => (f.t += dt) < 1.15);
-  buttons = [];
-  ctx.save();
-  if (S.shake > 0.2) {
-    ctx.translate((rnd() - 0.5) * S.shake, (rnd() - 0.5) * S.shake);
-    S.shake *= Math.pow(0.001, dt);
-  } else S.shake = 0;
-  // backdrop: warm paper desk with ruled margin
-  ctx.fillStyle = "#EFE6D2"; ctx.fillRect(-20, -20, W + 40, H + 40);
-  ctx.fillStyle = "#E7DCC2";
-  for (let i = 0; i < 14; i++) ctx.fillRect(-20, i * 54, W + 40, 2);
-  text("GRAVITY KNIGHTS", 64, 62, "bold 30px " + SERIF, INK);
-  text(WAVES[S.wave].title + "  ·  round " + S.round, 66, 88, "15px " + SANS, "#6B6250");
-  drawBoard();
-  const sorted = S.units.filter(u => !u.dead).slice().sort((a, b) => a.py - b.py);
-  for (const u of sorted) drawUnit(u);
-  if (S.sel && S.phase === "player") {
-    ctx.strokeStyle = BLUE; ctx.lineWidth = 3.4;
-    ctx.beginPath(); ctx.ellipse(S.sel.px, S.sel.py + 30, 30, 11, 0, 0, 6.283); ctx.stroke();
+  const dt = Math.min(50, now - lastT); lastT = now; timeMs += dt;
+  for (const a of anims) {
+    a.t += dt; const k = clamp(a.t / a.dur, 0, 1), e = 1 - Math.pow(1 - k, 3);
+    a.u.px = a.x0 + (a.x1 - a.x0) * e;
+    a.u.py = a.y0 + (a.y1 - a.y0) * e - Math.sin(k * Math.PI) * .22;   // parade hop
+    if (k >= 1) { a.u.px = a.x1; a.u.py = a.y1; }
   }
-  for (const p of S.particles) {
-    ctx.save(); ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.color;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill(); ctx.restore();
+  anims = anims.filter(a => a.t < a.dur);
+  for (const u of G.units) {
+    if (!anims.some(a => a.u === u)) { u.px += (u.x - u.px) * .35; u.py += (u.y - u.py) * .35; }
+    if (u.flash > 0) u.flash -= dt / 260;
+    if (u.lunge) { u.lunge.t += dt; if (u.lunge.t > 260) u.lunge = null; }
   }
-  for (const f of S.floaters) {
-    ctx.save(); ctx.globalAlpha = Math.max(0, 1 - f.t / 1.15);
-    text(f.text, f.x, f.y - f.t * 44, "bold " + (f.big ? 21 : 16) + "px " + SANS, f.color, "center");
-    ctx.restore();
-  }
-  drawPanel();
-  drawOverlays();
-  ctx.restore();
+  for (const p of particles) { p.life += dt; p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000; p.vy += 190 * dt / 1000; }
+  particles = particles.filter(p => p.life < p.max);
+  for (const f of floaters) f.life += dt;
+  floaters = floaters.filter(f => f.life < 900);
+  if (bannerState) { bannerState.life += dt; if (bannerState.life > 1100) bannerState = null; }
+  shake = Math.max(0, shake - dt / 90);
+  draw();
   requestAnimationFrame(frame);
 }
-/* ---------- boot + screenshot staging ---------- */
-S = freshState(); setupWave(0, false);
-log("Wave I. Gravity will pull SOUTH first.");
-const shot = params.get("shot");
-if (shot === "2") {
-  S.phase = "player"; S.coach = 1; S.round = 2;
-  const foes2 = S.units.filter(u => u.side === "foe");
-  const put = (u, x, y, hp) => { u.x = x; u.y = y; u.px = tileCX(x); u.py = tileCY(y); u.hp = hp; };
-  put(foes2[0], 2, 2, 5); put(foes2[1], 5, 5, 4); put(foes2[2], 6, 3, 5);
-  S.sel = S.units.find(u => u.kind === "knight");
-  S.hover = { x: 3, y: 3 }; S.hoverUnit = null;
-  computeIntents();
-  log("Hover previews the slide: the orange ghost is where gravity lands you.");
-} else if (shot === "3") {
-  S.phase = "anim"; S.coach = 4; S.round = 2;
-  const spots = { knight: [2, 5], archer: [0, 6], mage: [1, 6] };
-  for (const h of S.units.filter(u => u.side === "hero")) {
-    h.x = spots[h.kind][0]; h.y = spots[h.kind][1]; h.px = tileCX(h.x); h.py = tileCY(h.y);
-  }
-  const foes = S.units.filter(u => u.side === "foe");
-  foes[0].x = 6; foes[0].y = 6; foes[0].px = tileCX(6); foes[0].py = tileCY(6); foes[0].hp = 3;
-  foes[1].x = 5; foes[1].y = 6; foes[1].px = tileCX(5); foes[1].py = tileCY(6);
-  foes[2].x = 7; foes[2].y = 4; foes[2].px = tileCX(7); foes[2].py = tileCY(4); foes[2].hp = 2;
-  S.trails = [
-    { x1: tileCX(2), y1: tileCY(3), x2: tileCX(2), y2: tileCY(5), t: 0.1, color: BLUE },
-    { x1: tileCX(6), y1: tileCY(2), x2: tileCX(6), y2: tileCY(6), t: 0.1, color: RED },
-    { x1: tileCX(7), y1: tileCY(3), x2: tileCX(7), y2: tileCY(4), t: 0.1, color: RED },
-  ];
-  S.banner = { text: "GRAVITY TURNS SOUTH  ▼", t: 0.5, color: ORANGE };
-  S.floaters = [{ x: tileCX(2), y: tileCY(5) - 60, text: "-2 SPIKES", color: RED, t: 0.2, big: true }];
-  computeIntents();
-} else if (shot === "4") {
-  setupWave(2, false); S.phase = "player"; S.coach = 4; S.round = 3; S.gravIdx = 1;
-  const place = (kind, x, y, hp) => { const u = S.units.find(v => v.kind === kind);
-    u.x = x; u.y = y; u.px = tileCX(x); u.py = tileCY(y); if (hp) u.hp = hp; return u; };
-  place("knight", 4, 3, 8); place("archer", 2, 1, 7); place("mage", 6, 5, 6);
-  const brute = place("brute", 6, 3, 6);
-  const husks = S.units.filter(u => u.kind === "husk");
-  husks[0].hp = 2;
-  husks[1].x = 5; husks[1].y = 1; husks[1].px = tileCX(5); husks[1].py = tileCY(1); husks[1].hp = 4;
-  S.sel = S.units.find(u => u.kind === "mage"); S.moved = true;
-  S.hover = { x: 6, y: 3 }; S.hoverUnit = brute;
-  computeIntents();
-  log("THE ANCHOR barely slides. Shove it onto the spikes instead.");
+/* ---------- boot + deterministic screenshot scenes ---------- */
+startBattle(0, false);
+const shot = new URLSearchParams(location.search).get('shot');
+if (shot === 'title') {
+  showSheet(`<h2>🎺 Pip's Push Parade</h2>
+    <p>The goblins of Sunnybrook have one fatal flaw: <b>they announce every attack</b>.
+    Red tiles show exactly where they'll strike. Pip, Momo and Tilda answer with the
+    village's oldest martial art — <b>shoving</b>. Into ponds. Into rocks. Into each other.</p>
+    <p>Survive 6 sunny lanes, protect the cottage hearts, and land chains the crowd will sing about.</p>
+    <button class="go" onclick="document.getElementById('overlay').classList.remove('on')">Start the parade ▶</button>`);
+} else if (shot === 'chain') {
+  // staged mid-chain moment: goblins lined up by the pond, banner up
+  const f = foes(); if (f[0]) { f[0].x = 4; f[0].y = 4; f[0].px = 4; f[0].py = 4; }
+  if (f[1]) { f[1].x = 5; f[1].y = 4; f[1].px = 5; f[1].py = 4; }
+  const pip = heroes()[0]; pip.x = 3; pip.y = 4; pip.px = 3; pip.py = 4; select(pip);
+  planFoes(); banner('CHAIN ×3!', '#bc5215');
+  burst(5, 4, '#f2c14e', 18); floater(5, 3, 'SPLASH!', '#24837b'); refreshHud();
+} else if (shot === 'late') {
+  campaign.battle = 4; startBattle(4, false);
+  campaign.score = 1450; refreshHud();
+} else if (shot === 'win') {
+  campaign.score = 2380; campaign.chains = 7;
+  showSheet(`<h2>🎉 THE GRAND PARADE!</h2>
+    <p>Every cottage stands, every goblin is thoroughly shoved, and Pip finally gets his parade.
+    Final score <b>2380</b> · chains landed <b>7</b>.</p>
+    <button class="go" onclick="restartCampaign()">Parade again</button>`);
 }
 requestAnimationFrame(frame);
 </script>
