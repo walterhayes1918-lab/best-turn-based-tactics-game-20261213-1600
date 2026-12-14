@@ -1,926 +1,473 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pip's Push Parade — a tiny tactics game about shoving goblins into ponds</title>
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sunpetal Push Parade — a sunny tactics game</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
-    background: linear-gradient(#8fd3f4 0%, #cdeffd 42%, #fdf3c9 78%, #f7e3a1 100%);
-    color: #2b2118; min-height: 100vh; overflow-x: hidden;
-  }
-  .sun { position: fixed; top: -70px; right: 6%; width: 190px; height: 190px; border-radius: 50%;
-    background: radial-gradient(circle, #fff7c4 0%, #ffe27a 55%, rgba(255,226,122,0) 72%); pointer-events: none; }
-  .cloud { position: fixed; background: #fffdf4; border-radius: 999px; opacity: .92; pointer-events: none;
-    box-shadow: 34px 8px 0 -6px #fffdf4, -36px 10px 0 -10px #fffdf4; animation: drift 46s linear infinite alternate; }
-  @keyframes drift { from { transform: translateX(-24px); } to { transform: translateX(40px); } }
-  header { text-align: center; padding: 10px 8px 2px; position: relative; z-index: 2; }
-  h1 { font-size: 40px; letter-spacing: .5px; color: #7a2d1d;
-    text-shadow: 2px 2px 0 #fff3cf, 4px 4px 0 rgba(188,82,21,.35); font-weight: 900; }
-  h1 .push { color: #bc5215; }
-  .tag { font-size: 15px; font-weight: 700; color: #5b4a2f; margin-top: 1px; }
-  main { display: flex; gap: 16px; justify-content: center; align-items: flex-start; padding: 8px 12px 14px; position: relative; z-index: 2; }
-  .boardwrap { background: #fff8e2; border: 4px solid #7a4a21; border-radius: 18px; padding: 10px;
-    box-shadow: 0 10px 0 rgba(122,74,33,.35), 0 22px 44px rgba(91,74,47,.28); }
-  canvas { display: block; width: 768px; height: 640px; image-rendering: pixelated; image-rendering: crisp-edges;
-    border-radius: 10px; cursor: pointer; background: #8fce4e; }
-  aside { width: 308px; display: flex; flex-direction: column; gap: 10px; }
-  .card { background: rgba(255,252,240,.96); border: 3px solid #d9b878; border-radius: 16px; padding: 11px 14px;
-    box-shadow: 0 5px 0 rgba(122,74,33,.25); }
-  .card h2 { font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: #bc5215; margin-bottom: 5px; }
-  .big { font-size: 21px; font-weight: 900; line-height: 1.25; }
-  .hearts { font-size: 24px; letter-spacing: 3px; color: #d14d41; }
-  .hearts .lost { color: #d8c9a8; }
-  #selName { font-size: 22px; font-weight: 900; }
-  #selInfo { font-size: 14.5px; line-height: 1.45; color: #4a3a26; min-height: 62px; }
-  .pips { font-size: 15px; font-weight: 800; }
-  button { font-family: inherit; font-weight: 900; border: 3px solid #7a4a21; border-radius: 14px; cursor: pointer;
-    background: #ffb340; color: #4a2405; box-shadow: 0 5px 0 #7a4a21; transition: transform .06s, box-shadow .06s; }
-  button:hover { transform: translateY(-1px); box-shadow: 0 6px 0 #7a4a21; }
-  button:active { transform: translateY(3px); box-shadow: 0 2px 0 #7a4a21; }
-  button:disabled { opacity: .45; cursor: default; transform: none; }
-  #endTurn { font-size: 23px; padding: 13px 10px; background: linear-gradient(#ffc95e, #ff9d2e); }
-  .row { display: flex; gap: 8px; }
-  .row button { flex: 1; font-size: 15px; padding: 9px 4px; background: #fff3cf; }
-  #log { font-size: 13.5px; line-height: 1.5; color: #5b4a2f; min-height: 66px; }
-  #log b { color: #bc5215; }
-  .help { font-size: 13.5px; line-height: 1.55; color: #4a3a26; }
-  .help b { color: #7a2d1d; }
-  .overlay { position: fixed; inset: 0; background: rgba(43,33,24,.45); display: none;
-    align-items: center; justify-content: center; z-index: 9; }
-  .overlay.on { display: flex; }
-  .sheet { background: #fffcf0; border: 4px solid #7a4a21; border-radius: 22px; padding: 26px 32px;
-    max-width: 640px; text-align: center; box-shadow: 0 14px 0 rgba(122,74,33,.4); }
-  .sheet h2 { font-size: 36px; color: #7a2d1d; margin-bottom: 8px; }
-  .sheet p { font-size: 16.5px; line-height: 1.55; color: #4a3a26; margin-bottom: 14px; }
-  .choices { display: flex; gap: 12px; justify-content: center; }
-  .choice { width: 176px; padding: 16px 12px; font-size: 16px; background: #fff3cf; line-height: 1.4; }
-  .choice .ico { font-size: 34px; display: block; margin-bottom: 6px; }
-  .sheet .go { font-size: 21px; padding: 12px 34px; }
-  @media (max-width: 1160px) { main { flex-wrap: wrap; } canvas { width: 576px; height: 480px; } }
-</style>
-</head>
-<body>
-<div class="sun"></div>
-<div class="cloud" style="top:44px;left:5%;width:120px;height:34px"></div>
-<div class="cloud" style="top:96px;left:78%;width:96px;height:28px;animation-duration:60s"></div>
-<header>
-  <h1>PIP'S <span class="push">PUSH</span> PARADE</h1>
-  <div class="tag">Every goblin shows you exactly where it will strike. Your job: shove it somewhere funnier.</div>
-</header>
-<main>
-  <div class="boardwrap"><canvas id="cv" width="384" height="320"></canvas></div>
-  <aside>
-    <div class="card">
-      <h2 id="battleLabel">Battle 1 of 6 · Sunnybrook Lane</h2>
-      <div class="big" id="objective">Protect the cottages!</div>
-      <div class="hearts" id="hearts"></div>
-      <div class="pips" id="turnLabel"></div>
-    </div>
-    <div class="card">
-      <div id="selName">Pick a hero</div>
-      <div id="selInfo">Click Pip, Momo or Tilda. Blue tiles are where they can walk.
-        Then click a glowing enemy to shove it — into a pond, a rock, or its best friend.</div>
-    </div>
-    <button id="endTurn">END TURN ▶</button>
-    <div class="row">
-      <button id="undoBtn">↩ Undo move</button>
-      <button id="restartBtn">⟳ Restart battle</button>
-      <button id="soundBtn">♪ Sound on</button>
-    </div>
-    <div class="card"><h2>Parade log</h2><div id="log"></div></div>
-    <div class="card help">
-      <b>Red tiles</b> = where goblins will hit next. <b>Pushing</b> moves the target and
-      breaks its aim. Ponds drown, rocks bonk, friends collide — chains score big.
-      Survive the turns or clear the lane. Keys: <b>Space</b> end turn, <b>1/2/3</b> pick hero, <b>U</b> undo.
-    </div>
-  </aside>
-</main>
-<div class="overlay" id="overlay"><div class="sheet" id="sheet"></div></div>
-<script>
-'use strict';
-/* Pip's Push Parade — perfect-information push tactics.
-   Template: Into the Breach's readable 8x8 + telegraphed attacks + push chains,
-   wearing Wargroove's sunny chunky-sprite village clothes. All art is hand-authored
-   pixel maps drawn on one integer grid (base 384x320, CSS x2, nearest neighbour). */
-const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-ctx.imageSmoothingEnabled = false;
-const TILE = 36, BX = 48, BY = 16, N = 8;           // board origin + tile size (base px)
-const $ = id => document.getElementById(id);
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const key = (x, y) => x + ',' + y;
-const inB = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
-const DIRS = [[1,0],[-1,0],[0,1],[0,-1]];
-let seed = 20261214;
-function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
-function hash2(x, y) { let h = (x * 374761393 + y * 668265263) ^ 0x5bf03635; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) >>> 0) / 4294967295; }
-
-/* ---------- hand-authored pixel sprites (18 wide, '.' = transparent) ---------- */
-const SPRITES = {
-pip: { pal: {K:'#2b2118',R:'#d14d41',r:'#a02c22',S:'#e8e4d8',s:'#b8b2a4',F:'#ffd9b0',E:'#2b2118',B:'#205ea6',b:'#17457c',G:'#f2c14e',W:'#fffcf0',N:'#6b4a2a'},
- rows: [
- '.......RRR......',
- '......RRRRR.....',
- '.....SSSSSSS....',
- '....SSSSSSSSS...',
- '....SsFFFFFsS...',
- '....SFEFFFEFS...',
- '.....FFFFFF.....',
- '....BBBBBBBB....',
- '..WWBBBBBBBBGG..',
- '.WGGWBBBBBBBGKG.',
- '.WGWWBBBBBB.KG..',
- '..WWbBBBBBB.K...',
- '....BBBBBB......',
- '....NN..NN......',
- '...NNN..NNN.....']},
-momo: { pal: {K:'#2b2118',O:'#e07b39',o:'#b85a24',F:'#ffd9b0',E:'#2b2118',G:'#66800b',g:'#4c6108',T:'#8a5a33',W:'#fff3cf',R:'#d14d41'},
- rows: [
- '....OOOOOO......',
- '...OOOOOOOO.....',
- '..OOFFFFFFOO....',
- '..OFEFFFFEFO....',
- '..OOFFFFFFOO....',
- '...OWFFFFWO.....',
- '..GGGGGGGGGG....',
- '.GGGGGGGGGGG.T..',
- '.GgGGGGGGGG.TT..',
- '..GGGGGGGG.T.K..',
- '..gGGGGGGg.T....',
- '...GG..GG.......',
- '...TT..TT.......',
- '..TTT..TTT......']},
-tilda: { pal: {K:'#2b2118',P:'#5e409d',p:'#46306f',F:'#ffe3c2',E:'#2b2118',Y:'#f2c14e',T:'#8a5a33',C:'#3aa99f',W:'#fffcf0'},
- rows: [
- '.......PP.......',
- '......PPPP......',
- '.....PPPPPP.....',
- '....PPPPPPPP..C.',
- '...PPPPPPPPPP.CC',
- '..pppppppppp..C.',
- '....FFFFFF...T..',
- '....FEFFEF...T..',
- '.....FFFF....T..',
- '...PPPPPPPP..T..',
- '..PPYPPPPYPP.T..',
- '..PPPPPPPPP..T..',
- '..pPPPPPPPPp....',
- '...PP....PP.....',
- '..ppp....ppp....']},
-grumb: { pal: {K:'#2b2118',G:'#7fae3f',g:'#5d8529',F:'#9cc45c',E:'#2b2118',W:'#fffcf0',T:'#8a5a33',t:'#6b4423',R:'#d14d41'},
- rows: [
- 'GG............GG',
- '.GGG........GGG.',
- '..GGGGGGGGGGGG..',
- '..GFFFFFFFFFFG..',
- '..GFEFFFFFFEFG..',
- '...FFFFFFFFFF...',
- '....FWFFFFWF....',
- '...TTTTTTTTTT...',
- '..GGTTTTTTTTGG..',
- '.GGGtTTTTTTt.TT.',
- '..GGTTTTTT..TT..',
- '....tt....tt....',
- '...ttt....ttt...']},
-spitter: { pal: {K:'#2b2118',T:'#3aa99f',t:'#24837b',F:'#7fd1c0',E:'#2b2118',W:'#fffcf0',P:'#ce5d97',Y:'#f2c14e'},
- rows: [
- '...TT......TT...',
- '..TWWTTTTTTWWT..',
- '..TWEKTTTTKEWT..',
- '...TTTTTTTTTT...',
- '..TFFFFFFFFFFT..',
- '..TFPPPPPPPPFT..',
- '...TFFFFFFFFT...',
- '....TTTTTTTT....',
- '..TTtTTTTTTtTT..',
- '.TTT.TTTTTT.TTT.',
- '.....TT..TT.....',
- '....TTT..TTT....']},
-brute: { pal: {K:'#2b2118',G:'#5d8529',g:'#43631c',F:'#7fae3f',E:'#d14d41',W:'#fffcf0',T:'#6b4423',S:'#b8b2a4',R:'#a02c22'},
- rows: [
- '.WW..........WW.',
- '..WWGGGGGGGGWW..',
- '...GFFFFFFFFG...',
- '...FEFFFFEFG....',
- '...FFFFFFFFFF...',
- '....FWFFFFWF....',
- '..GGGGGGGGGGGG..',
- '.GGGGTTTTTTGGGG.',
- 'GGGgTTTTTTTTgGGG',
- 'GGG.TTRTTRTT.GGG',
- '.GG.TTTTTTTT.GG.',
- '....TTT..TTT....',
- '...TTTT..TTTT...',
- '..TTTTT..TTTTT..']},
-beetle: { pal: {K:'#2b2118',P:'#7c4dbd',p:'#5e409d',F:'#a884e0',E:'#fffcf0',Y:'#f2c14e',T:'#2b2118'},
- rows: [
- '....TT....TT....',
- '.....TTTTTT.....',
- '....PPPPPPPP....',
- '...PPYPPPPYPP...',
- '..PPPPPPPPPPPP..',
- '..PFPPPPPPPPFP..',
- '..PPpPPPPPPpPP..',
- '...PPPPPPPPPP...',
- '..T.TT....TT.T..',
- '.TT..TT..TT..TT.']},
-house: { pal: {K:'#2b2118',R:'#d14d41',r:'#a02c22',W:'#fff3cf',w:'#e8d9b0',T:'#8a5a33',Y:'#f2c14e',B:'#7ec8e3',G:'#66800b'},
- rows: [
- '.......KK.......',
- '......KRRK..K...',
- '.....KRRRRK.KTK.',
- '....KRRRRRRKKTK.',
- '...KRRRRRRRRKK..',
- '..KrrrrrrrrrrK..',
- '..KWWWWWWWWWWK..',
- '..KWBBKTTKBBWK..',
- '..KWBBKTTKBBWK..',
- '..KWWWKTTKWWWK..',
- '..KwWWKYYKWWwK..',
- '..KKKKKKKKKKKK..',
- '.GG..GG..GG..GG.']},
-tree: { pal: {K:'#2b2118',G:'#4c7a1e',g:'#66800b',L:'#8fce4e',T:'#8a5a33',t:'#6b4423',A:'#d14d41'},
- rows: [
- '.....GGGGG......',
- '...GGgggggGG....',
- '..GggLLLLLggG...',
- '.GgLLgLLLLLgG...',
- '.GgLLLLALgLLG...',
- '..GgLLLLLLgG....',
- '...GGgggggGG....',
- '.....TTTTT......',
- '......TTT.......',
- '......TtT.......',
- '.....TTTTT......']},
-rock: { pal: {K:'#2b2118',S:'#b8b2a4',s:'#8f897c',W:'#e8e4d8',G:'#66800b'},
- rows: [
- '....SSSSSS......',
- '..SSWWSSSSSS....',
- '.SWWSSSSssSS....',
- '.SSSSSSSsssS....',
- 'SSSSSSssssssS...',
- 'SssSSsssssssS...',
- '.KKKKKKKKKKKK...',
- '..GG..GG...GG...']}
-};
-function drawSprite(name, cx, bottomY, scale, flip, squash) {
-  const sp = SPRITES[name], w = Math.max(...sp.rows.map(r => r.length)), h = sp.rows.length;
-  const px = scale, dw = w * px, dh = h * px * (squash || 1);
-  const x0 = Math.round(cx - dw / 2), y0 = Math.round(bottomY - dh);
-  for (let y = 0; y < h; y++) {
-    const row = sp.rows[y];
-    for (let x = 0; x < row.length; x++) {
-      const c = sp.pal[row[flip ? row.length - 1 - x : x]];
-      if (!c) continue;
-      ctx.fillStyle = c;
-      ctx.fillRect(x0 + x * px, Math.round(y0 + y * px * (squash || 1)), px, Math.ceil(px * (squash || 1)));
-    }
-  }
-}
-/* ---------- heroes, enemies, battles ---------- */
-const HERO_DEFS = {
-  pip:   { name: 'Pip',   title: 'the Shove Knight', hp: 6, move: 3, dmg: 2, range: 1, push: 1,
-           blurb: 'Shield-shove: 2 damage and pushes an adjacent goblin 1 tile. Brave, round, unstoppable.' },
-  momo:  { name: 'Momo',  title: 'the Gust Archer',  hp: 4, move: 3, dmg: 1, range: 4, push: 1,
-           blurb: 'Gust arrow: 1 damage down a straight line (range 4), pushing the target 1 tile away.' },
-  tilda: { name: 'Tilda', title: 'the Parade Mage',  hp: 4, move: 2, dmg: 1, range: 1, push: 1, burst: true,
-           blurb: 'Confetti burst: every adjacent enemy takes 1 damage and is pushed directly away from her.' }
-};
-const FOE_DEFS = {
-  grumb:   { name: 'Grumb',   hp: 3, move: 2, dmg: 1, range: 1 },
-  spitter: { name: 'Spitter', hp: 2, move: 2, dmg: 1, range: 2 },
-  beetle:  { name: 'Beetle',  hp: 2, move: 3, dmg: 1, range: 1 },
-  brute:   { name: 'Brute',   hp: 6, move: 1, dmg: 2, range: 1, heavy: true }
-};
-/* terrain chars: . grass  ~ pond  R rock  T tree  H house */
-const BATTLES = [
-  { name: 'Sunnybrook Lane', turns: 4, grid: [
-      '........','..T..H..','.H...~~.','....~~..','..R.....','.....T..','.H..R...','........'],
-    foes: [['grumb',6,0],['grumb',7,3],['spitter',6,6]],
-    spawns: [[2,'grumb',7,0],[3,'grumb',0,7]] },
-  { name: 'Pondside Picnic', turns: 5, grid: [
-      '...~~...','.H.~~.T.','...~~...','..R..R..','.T....H.','....~~..','.H..~~..','...~~...'],
-    foes: [['grumb',7,1],['beetle',0,3],['spitter',7,5],['grumb',4,7]],
-    spawns: [[2,'beetle',7,7],[3,'grumb',0,0],[4,'spitter',7,3]] },
-  { name: 'The Orchard Wall', turns: 5, grid: [
-      '.T....T.','..H...H.','...R....','....~~..','...~~...','..H...H.','.T....T.','........'],
-    foes: [['beetle',7,0],['grumb',0,4],['spitter',7,4],['grumb',7,7]],
-    spawns: [[2,'grumb',0,7],[3,'beetle',0,0],[4,'grumb',7,3]] },
-  { name: 'Twin Bridges', turns: 5, grid: [
-      '...~~.H.','.H.~~...','...~~.T.','........','..R~~R..','.T.~~...','...~~.H.','.H.~~...'],
-    foes: [['spitter',6,0],['grumb',7,3],['beetle',0,3],['grumb',6,7]],
-    spawns: [[2,'beetle',7,6],[3,'spitter',0,6],[4,'grumb',7,1],[5,'beetle',0,1]] },
-  { name: 'Brute at the Fair', turns: 6, grid: [
-      '........','.H.T..H.','....R...','..~~....','..~~..T.','.H....H.','...R....','........'],
-    foes: [['brute',7,3],['grumb',6,0],['spitter',7,6],['beetle',0,7]],
-    spawns: [[2,'grumb',0,0],[3,'beetle',7,7],[4,'spitter',0,3],[5,'grumb',7,0]] },
-  { name: 'The Grand Parade', turns: 6, grid: [
-      '.H..~~..','....~~.H','.T..~~..','...R....','....R.T.','..~~....','.H.~~..H','..~~....'],
-    foes: [['brute',7,4],['spitter',6,0],['beetle',0,5],['grumb',7,7],['grumb',0,2]],
-    spawns: [[2,'beetle',7,2],[3,'grumb',0,7],[4,'brute',0,4],[5,'spitter',7,5]] }
+*{box-sizing:border-box;margin:0;padding:0;user-select:none}
+body{background:#1d2b16;font-family:"Segoe UI",system-ui,sans-serif;overflow:hidden}
+#wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 700px at 50% 40%,#33502a,#16220f)}
+#stage{position:relative;width:1280px;height:720px;flex:none;transform-origin:center;border-radius:10px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+#field{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#vignette{position:absolute;inset:0;background:radial-gradient(115% 90% at 50% 42%,transparent 62%,rgba(38,52,18,.28));pointer-events:none}
+.panel{background:linear-gradient(180deg,rgba(255,250,232,.96),rgba(250,238,205,.94));border:2px solid #b98a3e;border-radius:12px;box-shadow:0 4px 14px rgba(60,40,5,.35),inset 0 1px 0 #fff}
+#topbar{position:absolute;left:14px;right:14px;top:10px;height:52px;display:flex;align-items:center;gap:16px;padding:6px 14px;z-index:40}
+#topbar h1{font-family:Georgia,"Times New Roman",serif;font-size:25px;letter-spacing:.5px;color:#5c3a10;white-space:nowrap}
+#topbar h1 span{color:#a02f6f}
+.topstat{font-size:15px;font-weight:700;color:#6b4a16;white-space:nowrap}
+.topstat b{color:#20301a;font-size:17px}
+.spacer{flex:1}
+button{font:inherit;font-weight:800;border-radius:9px;border:2px solid #8a6425;padding:7px 16px;cursor:pointer;color:#4a3208;background:linear-gradient(180deg,#ffe9a8,#f4c95d);box-shadow:0 3px 0 #8a6425,0 5px 10px rgba(0,0,0,.25);transition:transform .08s,filter .12s}
+button:hover{filter:brightness(1.07)}button:active{transform:translateY(2px);box-shadow:0 1px 0 #8a6425}
+button:disabled{opacity:.45;cursor:default;filter:grayscale(.4)}
+button.big{background:linear-gradient(180deg,#ffb35c,#e8762b);color:#fff8ec;border-color:#9c4a12;box-shadow:0 3px 0 #9c4a12,0 6px 14px rgba(0,0,0,.3);font-size:17px;padding:9px 22px}
+#board{position:absolute;left:196px;top:70px;width:888px;height:504px;z-index:5}
+.tile{position:absolute;width:111px;height:84px;border:1.5px solid rgba(255,252,230,.34);border-radius:7px;transition:background .15s}
+.tile.alt{background:rgba(255,255,240,.07)}
+.tile.move{background:rgba(67,133,190,.30);border-color:#cfe8ff;cursor:pointer;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}
+.tile.move:hover{background:rgba(67,133,190,.62)}
+.tile.intent{background:rgba(209,77,65,.52);border-color:rgba(255,210,200,.9);box-shadow:inset 0 0 18px rgba(175,48,41,.55)}
+.tile.target{background:rgba(255,140,40,.45);border-color:#ffe2b0;cursor:pointer;box-shadow:inset 0 0 0 2px rgba(255,255,255,.7)}
+.tile.preview{background:rgba(255,215,80,.55);border-color:#fff3c4}
+.tile.blocked{cursor:default}
+.tile .mark{position:absolute;right:5px;bottom:3px;font-size:19px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+.tile .intentdmg{position:absolute;left:5px;top:3px;background:#af3029;color:#fff;font-weight:900;font-size:13px;border-radius:6px;padding:1px 6px;box-shadow:0 2px 5px rgba(0,0,0,.4)}
+.unit{position:absolute;width:111px;height:84px;z-index:10;pointer-events:none;transition:left .38s cubic-bezier(.3,1.4,.5,1),top .38s cubic-bezier(.3,1.4,.5,1)}
+.unit .ring{position:absolute;left:50%;bottom:2px;width:82px;height:24px;transform:translateX(-50%);border-radius:50%;border:3.5px solid #2f7fc4;background:radial-gradient(ellipse at center,rgba(20,40,20,.34),transparent 68%);box-shadow:0 3px 8px rgba(0,0,0,.35)}
+.unit.foe .ring{border-color:#c0392b}
+.unit.selected .ring{border-color:#ffd23e;box-shadow:0 0 0 4px rgba(255,210,62,.45),0 0 22px rgba(255,210,62,.8)}
+.unit img.sprite{position:absolute;left:50%;bottom:8px;height:146px;transform:translateX(-50%);filter:drop-shadow(0 6px 7px rgba(30,45,15,.45));animation:breathe 2.6s ease-in-out infinite;pointer-events:auto;cursor:pointer}
+.unit.foe img.sprite{height:142px}
+.unit.big img.sprite{height:158px}
+.unit.small img.sprite{height:124px}
+@keyframes breathe{0%,100%{margin-bottom:0}50%{margin-bottom:4px}}
+.unit.acted img.sprite{filter:grayscale(.55) brightness(.82) drop-shadow(0 6px 7px rgba(30,45,15,.45))}
+.unit.hit img.sprite{animation:hitshake .45s}
+@keyframes hitshake{0%{filter:brightness(2.4) saturate(.2)}25%{transform:translateX(-58%) rotate(-3deg)}55%{transform:translateX(-42%) rotate(2.5deg)}100%{transform:translateX(-50%)}}
+.unit.dead{transition:opacity .6s,transform .6s;opacity:0;transform:translateY(14px) scale(.9)}
+.nameplate{position:absolute;left:50%;bottom:-15px;transform:translateX(-50%);white-space:nowrap;background:rgba(38,28,10,.82);color:#ffedbe;font-size:12.5px;font-weight:800;border-radius:7px;padding:2px 8px 3px;border:1px solid rgba(255,220,150,.55);z-index:3}
+.hpbar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:66px;height:8px;background:rgba(20,20,20,.62);border:1.5px solid rgba(255,255,255,.85);border-radius:5px;overflow:hidden;z-index:3}
+.hpbar i{display:block;height:100%;background:linear-gradient(90deg,#7fb539,#b5d94e);transition:width .4s}
+.unit.foe .hpbar i{background:linear-gradient(90deg,#d14d41,#f0856a)}
+.intentbadge{position:absolute;left:50%;top:-94px;transform:translateX(-50%);background:linear-gradient(180deg,#e2543e,#b02a20);color:#fff;font-weight:900;font-size:14px;border:2px solid #ffe0d6;border-radius:999px;padding:2px 10px;box-shadow:0 4px 10px rgba(0,0,0,.4);z-index:4;animation:pulse 1.1s ease-in-out infinite;white-space:nowrap}
+@keyframes pulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.1)}}
+#bottombar{position:absolute;left:14px;right:14px;bottom:10px;height:104px;z-index:40;display:flex;align-items:center;gap:16px;padding:10px 16px}
+#portrait{width:84px;height:84px;border-radius:50%;border:4px solid #c9973f;object-fit:cover;object-position:top center;background:#ffe9b8;box-shadow:0 4px 12px rgba(0,0,0,.35);flex:none}
+#selinfo{min-width:340px}
+#selname{font-family:Georgia,serif;font-size:24px;color:#4c2f0c;line-height:1.05}
+#selname small{font-size:14px;color:#97702c;font-family:"Segoe UI",sans-serif;font-weight:700}
+#selskill{font-size:14.5px;color:#5d4a22;margin-top:3px;line-height:1.3}
+#selstats{font-size:14px;font-weight:800;color:#33502a;margin-top:3px}
+#hint{flex:1;font-size:15.5px;line-height:1.42;color:#4a3a18;background:rgba(255,255,255,.5);border:1.5px dashed #c9973f;border-radius:10px;padding:9px 13px;min-height:72px}
+#hint b{color:#a02f6f}
+#order{display:flex;gap:6px;align-items:center}
+#order .lbl{font-size:11px;font-weight:900;color:#97702c;writing-mode:vertical-rl;letter-spacing:1px}
+#order img{width:46px;height:46px;border-radius:50%;object-fit:cover;object-position:top;border:3px solid #2f7fc4;background:#ffe9b8}
+#order img.foe{border-color:#c0392b}
+#order img.acted{filter:grayscale(.8);opacity:.55}
+#order img.dead{filter:grayscale(1);opacity:.25}
+.floater{position:absolute;z-index:60;font-family:Georgia,serif;font-weight:900;font-size:34px;color:#fff;text-shadow:0 2px 0 #8a2a12,0 0 14px rgba(255,120,40,.8);pointer-events:none;animation:floatup 1.15s ease-out forwards;transform:translateX(-50%)}
+.floater.good{color:#eaffc9;text-shadow:0 2px 0 #3d6212,0 0 14px rgba(140,220,80,.85)}
+.floater.chain{color:#ffe27a;font-size:26px}
+@keyframes floatup{0%{opacity:0;margin-top:8px;scale:.6}18%{opacity:1;scale:1.18}35%{scale:1}100%{opacity:0;margin-top:-64px}}
+.particle{position:absolute;z-index:59;width:9px;height:9px;border-radius:50%;pointer-events:none}
+.arrow{position:absolute;z-index:8;height:7px;border-radius:4px;background:repeating-linear-gradient(90deg,#ffd23e 0 13px,transparent 13px 21px);filter:drop-shadow(0 2px 3px rgba(0,0,0,.45));transform-origin:0 50%;pointer-events:none;animation:dashmove .5s linear infinite}
+@keyframes dashmove{to{background-position:21px 0}}
+#banner{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) scale(.8);z-index:70;font-family:Georgia,serif;font-size:58px;font-weight:900;color:#fff8e6;text-shadow:0 3px 0 #8a5a12,0 8px 30px rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:all .35s cubic-bezier(.2,1.6,.4,1);text-align:center;white-space:nowrap}
+#banner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#banner small{display:block;font-size:21px;font-family:"Segoe UI",sans-serif;font-weight:700;color:#ffe9a8}
+.overlay{position:absolute;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(30,45,18,.42),rgba(30,45,18,.58))}
+.overlay.hidden{display:none}
+.card{width:920px;padding:30px 44px 28px;text-align:center;position:relative}
+.card h2{font-family:Georgia,serif;font-size:56px;color:#5c3a10;line-height:1.02}
+.card h2 span{color:#a02f6f}
+.card .sub{font-size:18px;color:#6b4a16;margin:8px 0 4px;font-weight:600}
+.herorow{display:flex;justify-content:center;gap:8px;margin:6px 0 -6px}
+.herorow figure{width:210px}
+.herorow img{height:216px;filter:drop-shadow(0 10px 12px rgba(60,40,5,.4))}
+.herorow figcaption{font-family:Georgia,serif;font-weight:900;font-size:19px;color:#4c2f0c}
+.herorow figcaption small{display:block;font-family:"Segoe UI",sans-serif;font-size:13px;color:#97702c;font-weight:700}
+.rules{display:flex;gap:12px;margin:16px 0 18px;text-align:left}
+.rules div{flex:1;background:rgba(255,255,255,.55);border:1.5px solid #dec084;border-radius:11px;padding:11px 14px;font-size:14.5px;line-height:1.42;color:#4a3a18}
+.rules b{display:block;font-size:16px;color:#8a4a12;margin-bottom:3px}
+.uprow{display:flex;gap:16px;justify-content:center;margin:18px 0 8px}
+.upcard{width:262px;padding:18px 16px 16px;cursor:pointer;transition:transform .15s,box-shadow .15s;text-align:center}
+.upcard:hover{transform:translateY(-6px) scale(1.03);box-shadow:0 16px 34px rgba(60,40,5,.4)}
+.upcard img{width:96px;height:96px;border-radius:50%;object-fit:cover;object-position:top;border:4px solid #c9973f;background:#ffe9b8}
+.upcard h3{font-family:Georgia,serif;font-size:23px;color:#5c3a10;margin:8px 0 4px}
+.upcard p{font-size:14.5px;color:#5d4a22;line-height:1.4}
+#shakewrap{position:absolute;inset:0}
+#shakewrap.shaking{animation:stageshake .4s}
+@keyframes stageshake{0%,100%{transform:none}25%{transform:translate(5px,-3px)}55%{transform:translate(-5px,2px)}80%{transform:translate(3px,1px)}}
+.kbd{background:#4a3a18;color:#ffe9a8;border-radius:4px;padding:0 6px;font-size:12.5px;font-weight:800}
+</style></head><body>
+<div id="wrap"><div id="stage"><div id="shakewrap">
+<img id="field" src="assets/field.jpg" alt="">
+<div id="vignette"></div>
+<div id="board"></div>
+<div id="fx"></div>
+<div id="topbar" class="panel">
+  <h1>Sunpetal <span>Push Parade</span></h1>
+  <div class="topstat" id="battlename">Battle 1</div>
+  <div class="topstat">Turn <b id="turn">1</b></div>
+  <div class="topstat">Village <b id="hearts">♥♥♥</b></div>
+  <div class="topstat">Score <b id="score">0</b></div>
+  <div class="spacer"></div>
+  <button id="undobtn">↩ Undo</button>
+  <button id="waitbtn">Wait</button>
+  <button id="endbtn" class="big">End Turn ▶</button>
+</div>
+<div id="bottombar" class="panel">
+  <img id="portrait" src="assets/knight.png" alt="">
+  <div id="selinfo"><div id="selname">Seraphine <small>Knight Captain</small></div>
+  <div id="selskill"></div><div id="selstats"></div></div>
+  <div id="hint"></div>
+  <div id="order"><span class="lbl">TURN ORDER</span></div>
+</div>
+<div id="banner"></div>
+<div class="overlay" id="titleov"><div class="card panel">
+  <h2>Sunpetal <span>Push Parade</span></h2>
+  <div class="sub">Bandits crashed the village parade! Every attack <b>pushes</b> — shove them into each other, the fences and the pond.</div>
+  <div class="herorow">
+    <figure><img src="assets/knight.png"><figcaption>Seraphine<small>Knight Captain · Shield Shove</small></figcaption></figure>
+    <figure><img src="assets/archer.png"><figcaption>Pip<small>Parade Archer · Thumping Arrow</small></figcaption></figure>
+    <figure><img src="assets/mage.png"><figcaption>Liora<small>Star Mage · Gale Star</small></figcaption></figure>
+  </div>
+  <div class="rules">
+    <div><b>👁 Perfect information</b>Red tiles show exactly where each bandit will strike. Push them and their attack whiffs.</div>
+    <div><b>💥 Push chains</b>Shoved units crash into friends, fences and pond water for bonus damage — chains keep going!</div>
+    <div><b>↩ Undo freely</b>Try the parade route, undo, try a better one. Win 3 battles, pick upgrades, save the village ♥♥♥.</div>
+  </div>
+  <button class="big" id="startbtn" style="font-size:21px;padding:12px 38px">▶ Start the Parade</button>
+  <div style="margin-top:10px;font-size:13px;color:#97702c">Mouse to play · <span class="kbd">Tab</span> next hero · <span class="kbd">U</span> undo · <span class="kbd">Space</span> end turn</div>
+</div></div>
+<div class="overlay hidden" id="upov"><div class="card panel">
+  <h2 style="font-size:44px">🎉 Battle won! <span>Choose an upgrade</span></h2>
+  <div class="sub" id="upsub">The village cheers. The parade rolls on…</div>
+  <div class="uprow" id="uprow"></div>
+</div></div>
+<div class="overlay hidden" id="endov"><div class="card panel">
+  <h2 id="endtitle">Victory!</h2><div class="sub" id="endsub"></div>
+  <div class="herorow" id="endheroes"></div>
+  <button class="big" id="againbtn" style="font-size:20px;padding:12px 34px">↻ Play again</button>
+</div></div>
+</div></div></div>
+<script type="module">
+import { W,H,key,inBoard,unitAt,resolvePush,heroAttack,reachable,makeBattle,planIntents,HERO_DEFS } from './logic.js';
+const $=id=>document.getElementById(id);
+const TW=111,TH=84,BX=196,BY=70;
+const params=new URLSearchParams(location.search);
+const SHOT=params.get('shot');
+let S=null, selected=null, busy=false, audio=null;
+const UPGRADES=[
+ {id:'hp',img:'knight',title:'Hearty Picnic',text:'All heroes +3 max HP and heal 3. Seraphine packed sandwiches.',apply:h=>{for(const k in h)h[k].bonusHp=(h[k].bonusHp||0)+3;}},
+ {id:'dmg',img:'archer',title:'Sharper Parade',text:'All heroes +1 damage. Pip fletched extra-thumpy arrows.',apply:h=>{for(const k in h)h[k].bonusDmg=(h[k].bonusDmg||0)+1;}},
+ {id:'move',img:'mage',title:'Dancing Shoes',text:'All heroes +1 move. Liora enchanted the parade route.',apply:h=>{for(const k in h)h[k].bonusMove=(h[k].bonusMove||0)+1;}},
 ];
-let G = null;              // game state
-let anims = [], particles = [], floaters = [], shake = 0, timeMs = 0;
-let busy = false, hover = null, soundOn = true, audio = null;
-const PUSH_ENABLED = !new URLSearchParams(location.search).has('nopush'); // ablation hook
-
-function newCampaign() {
-  return { battle: 0, score: 0, chains: 0, upgrades: { pipDmg: 0, momoMove: 0, tildaHp: 0, heal: 0 } };
+function newGame(){ S={battle:0,turn:1,hearts:3,score:0,heroState:{knight:{},archer:{},mage:{}},history:[],over:false}; startBattle(0); }
+function startBattle(i){
+  const b=makeBattle(i,S.heroState);
+  S.units=b.units;S.blocked=b.blocked;S.name=b.name;S.turn=1;S.history=[];
+  planIntents(S.units,S.blocked);
+  selected=S.units.find(u=>u.side==='hero');
+  render(); banner(b.name,'Red tiles = where bandits will strike. Push them!');
+  hint(`<b>${selected.name}</b> is ready. Blue tiles are her move — or click a bandit in range to attack right away. Every hit <b>pushes</b>!`);
 }
-let campaign = newCampaign();
-
-function startBattle(idx, keepHeroHp) {
-  const b = BATTLES[idx];
-  const prev = keepHeroHp && G ? Object.fromEntries(G.units.filter(u => u.side === 'hero').map(u => [u.kind, u.hp])) : {};
-  G = { idx, def: b, turn: 1, phase: 'player', terrain: b.grid.map(r => r.split('')),
-        units: [], houses: {}, selected: null, movedFrom: null, log: [], over: false, won: false };
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++)
-    if (G.terrain[y][x] === 'H') G.houses[key(x, y)] = 2;
-  const spots = { pip: [3, 4], momo: [2, 5], tilda: [4, 5] };
-  for (const kind of ['pip', 'momo', 'tilda']) {
-    const d = HERO_DEFS[kind];
-    let [x, y] = spots[kind];
-    if (!freeTile(x, y)) { outer: for (let yy = N - 1; yy >= 0; yy--) for (let xx = 0; xx < N; xx++)
-      if (freeTile(xx, yy)) { x = xx; y = yy; break outer; } }
-    const maxHp = d.hp + (kind === 'tilda' ? campaign.upgrades.tildaHp : 0);
-    G.units.push({ kind, side: 'hero', x, y, px: x, py: y, hp: clamp(prev[kind] ?? maxHp, 1, maxHp),
-      maxHp, move: d.move + (kind === 'momo' ? campaign.upgrades.momoMove : 0),
-      dmg: d.dmg + (kind === 'pip' ? campaign.upgrades.pipDmg : 0),
-      range: d.range, moved: false, acted: false, face: 1, hop: 0, flash: 0, dead: false });
+function snapshot(){ S.history.push(JSON.stringify({units:S.units,turn:S.turn,hearts:S.hearts,score:S.score,battle:S.battle,heroState:S.heroState})); if(S.history.length>60)S.history.shift(); }
+function undo(){ if(busy||!S.history.length)return; const s=JSON.parse(S.history.pop());
+  Object.assign(S,s); selected=S.units.find(u=>u.side==='hero'&&u.hp>0&&!u.acted)||S.units.find(u=>u.side==='hero');
+  sfx(320,.07,'sine'); render(); hint('Undone. The parade rewinds — try a better push!'); }
+const heroes=()=>S.units.filter(u=>u.side==='hero');
+const foes=()=>S.units.filter(u=>u.side==='foe');
+const alive=u=>u.hp>0;
+function hint(html){ $('hint').innerHTML=html; }
+function banner(main,sub='',force=false){ if(SHOT&&!force)return; const b=$('banner'); b.innerHTML=main+(sub?`<small>${sub}</small>`:'');
+  b.classList.add('show'); clearTimeout(b._t); if(!SHOT)b._t=setTimeout(()=>b.classList.remove('show'),1900); }
+function sfx(freq,dur=.12,type='triangle',vol=.12){ try{
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(),g=audio.createGain(); o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(vol,audio.currentTime); g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+dur);
+  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime+dur);}catch(e){} }
+function tileCenter(x,y){ return [BX+x*TW+TW/2, BY+y*TH+TH/2]; }
+function floater(x,y,text,cls=''){ const [cx,cy]=tileCenter(x,y); const d=document.createElement('div');
+  d.className='floater '+cls; d.textContent=text; d.style.left=cx+'px'; d.style.top=(cy-78)+'px';
+  $('fx').appendChild(d); if(SHOT){d.style.animation='none';d.style.opacity=1;} else setTimeout(()=>d.remove(),1200); }
+function burst(x,y,colors,n=16){ const [cx,cy]=tileCenter(x,y);
+  for(let i=0;i<n;i++){ const p=document.createElement('div'); p.className='particle';
+    p.style.background=colors[i%colors.length]; p.style.left=cx+'px'; p.style.top=(cy-34)+'px';
+    $('fx').appendChild(p); const a=Math.random()*Math.PI*2,d=34+Math.random()*66;
+    p.animate([{transform:'translate(0,0) scale(1)',opacity:1},
+      {transform:`translate(${Math.cos(a)*d}px,${Math.sin(a)*d-30}px) scale(.2)`,opacity:0}],
+      {duration:520+Math.random()*320,easing:'cubic-bezier(.2,.8,.4,1)'}).onfinish=()=>p.remove(); } }
+function shake(){ const w=$('shakewrap'); w.classList.remove('shaking'); void w.offsetWidth; w.classList.add('shaking'); }
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const unitEls=new Map(); let previewTiles=new Set();
+function spriteOf(u){ return u.side==='hero'?u.id:u.kind; }
+function moveTiles(){ if(!selected||selected.acted||selected.moved||busy)return new Map();
+  return reachable(S.units,S.blocked,selected); }
+function attackTargets(){ if(!selected||selected.acted||busy)return [];
+  return foes().filter(f=>alive(f)&&Math.abs(f.x-selected.x)+Math.abs(f.y-selected.y)<=selected.range
+    &&Math.abs(f.x-selected.x)+Math.abs(f.y-selected.y)>0); }
+function render(){
+  $('battlename').textContent=S.name; $('turn').textContent=S.turn;
+  $('hearts').textContent='♥'.repeat(Math.max(0,S.hearts))+'♡'.repeat(Math.max(0,3-S.hearts));
+  $('score').textContent=S.score;
+  $('undobtn').disabled=!S.history.length||busy;
+  $('endbtn').disabled=busy||S.over; $('waitbtn').disabled=busy||!selected||selected.acted;
+  const board=$('board');
+  board.querySelectorAll('.tile,.arrow').forEach(e=>e.remove());
+  const moves=moveTiles(), targets=new Set(attackTargets().map(f=>key(f.x,f.y)));
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const t=document.createElement('div'); t.className='tile'+((x+y)%2?' alt':'');
+    t.style.left=x*TW+'px'; t.style.top=y*TH+'px';
+    const k=key(x,y), kind=S.blocked.get(k);
+    if(kind){ t.classList.add('blocked');
+      t.innerHTML=`<span class="mark">${kind==='pond'?'💧':kind==='fence'?'🪵':'🏠'}</span>`; }
+    for(const f of foes()) if(alive(f)&&f.intent&&f.intent.tx===x&&f.intent.ty===y){
+      t.classList.add('intent'); t.innerHTML+=`<span class="intentdmg">⚔ ${f.intent.dmg}</span>`; }
+    if(moves.has(k)){ t.classList.add('move'); t.onclick=()=>doMove(x,y); }
+    if(targets.has(k)) t.classList.add('target');
+    if(previewTiles.has(k)) t.classList.add('preview');
+    board.appendChild(t);
   }
-  for (const [kind, x, y] of b.foes) addFoe(kind, x, y);
-  planFoes();
-  log(`<b>${b.name}</b> — survive ${b.turns} turns or clear the lane. Red tiles show every goblin's plan!`);
-  select(G.units[0]);
-  refreshHud();
-}
-function addFoe(kind, x, y) {
-  const d = FOE_DEFS[kind];
-  const u = { kind, side: 'foe', x, y, px: x, py: y, hp: d.hp, maxHp: d.hp, move: d.move,
-    dmg: d.dmg, range: d.range, heavy: !!d.heavy, moved: false, acted: false, face: -1, hop: 0, flash: 0,
-    dead: false, intent: null };
-  G.units.push(u); return u;
-}
-const unitAt = (x, y) => G.units.find(u => !u.dead && u.x === x && u.y === y);
-const terrainAt = (x, y) => inB(x, y) ? G.terrain[y][x] : '#';
-function blocked(x, y) { const t = terrainAt(x, y); return t === 'R' || t === 'T' || t === 'H' || t === '#'; }
-function freeTile(x, y) { return inB(x, y) && !blocked(x, y) && terrainAt(x, y) !== '~' && !unitAt(x, y); }
-const heroes = () => G.units.filter(u => u.side === 'hero' && !u.dead);
-const foes = () => G.units.filter(u => u.side === 'foe' && !u.dead);
-const heartsLeft = () => Object.values(G.houses).reduce((a, h) => a + Math.max(0, h), 0);
-function log(html) { G.log.unshift(html); G.log = G.log.slice(0, 4); $('log').innerHTML = G.log.join('<br>'); }
-
-/* ---------- movement & targeting ---------- */
-function reachable(u) {
-  const seen = new Map([[key(u.x, u.y), 0]]), q = [[u.x, u.y]];
-  while (q.length) {
-    const [x, y] = q.shift(), d = seen.get(key(x, y));
-    if (d >= u.move) continue;
-    for (const [dx, dy] of DIRS) {
-      const nx = x + dx, ny = y + dy;
-      if (!inB(nx, ny) || seen.has(key(nx, ny))) continue;
-      if (blocked(nx, ny) || terrainAt(nx, ny) === '~') continue;
-      const occ = unitAt(nx, ny);
-      if (occ && occ.side === 'foe') continue;
-      seen.set(key(nx, ny), d + 1); q.push([nx, ny]);
+  // push-preview arrows
+  for(const k of previewTiles){ /* tiles already glow; arrows drawn in previewPush */ }
+  const seen=new Set();
+  for(const u of [...S.units].sort((a,b)=>a.y-b.y)){
+    seen.add(u.id);
+    let el=unitEls.get(u.id);
+    if(!el){ el=document.createElement('div'); unitEls.set(u.id,el); board.appendChild(el);
+      el.innerHTML=`<div class="ring"></div><img class="sprite" src="assets/${spriteOf(u)}.png">
+        <div class="hpbar"><i></i></div><div class="nameplate"></div>`;
+      el.querySelector('img').onclick=ev=>{ev.stopPropagation();clickUnit(u.id);};
+      el.querySelector('img').onmouseenter=()=>previewPush(u.id);
+      el.querySelector('img').onmouseleave=()=>{previewTiles.clear();clearArrows();render();};
     }
+    el.className='unit '+u.side+(selected&&selected.id===u.id?' selected':'')
+      +(u.acted?' acted':'')+(!alive(u)?' dead':'')
+      +(u.kind==='brute'?' big':u.kind==='goblin'?' small':'');
+    el.style.left=u.x*TW+'px'; el.style.top=u.y*TH+'px'; el.style.zIndex=10+u.y;
+    el.querySelector('.hpbar i').style.width=Math.max(0,u.hp/u.maxhp*100)+'%';
+    el.querySelector('.nameplate').textContent=`${u.name} ${Math.max(0,u.hp)}/${u.maxhp}`;
+    el.querySelectorAll('.intentbadge').forEach(e=>e.remove());
+    if(u.side==='foe'&&alive(u)&&u.intent){
+      const b=document.createElement('div'); b.className='intentbadge';
+      b.textContent=`! ⚔${u.intent.dmg}`; el.appendChild(b); }
   }
-  seen.delete(key(u.x, u.y));
-  for (const k of [...seen.keys()]) { const [x, y] = k.split(',').map(Number); if (unitAt(x, y)) seen.delete(k); }
-  return seen;
+  for(const [id,el] of unitEls) if(!seen.has(id)){ el.remove(); unitEls.delete(id); }
+  // selected panel
+  const u=selected||heroes()[0];
+  if(u){ $('portrait').src=`assets/${spriteOf(u)}.png`;
+    $('selname').innerHTML=`${u.name} <small>${u.title}</small>`;
+    $('selskill').textContent=u.skill||(u.side==='foe'?'Bandit — red tile shows where it will strike. Push it to spoil the attack!':'');
+    $('selstats').textContent=`❤ ${Math.max(0,u.hp)}/${u.maxhp}   ⚔ ${u.dmg} dmg + push   👢 move ${u.move}   🎯 range ${u.range}`
+      +(u.acted?'   · done this turn':''); }
+  // turn order
+  const order=$('order'); order.querySelectorAll('img').forEach(e=>e.remove());
+  for(const u of S.units){ const im=document.createElement('img');
+    im.src=`assets/${spriteOf(u)}.png`; im.title=u.name;
+    im.className=(u.side==='foe'?'foe':'')+(u.acted?' acted':'')+(!alive(u)?' dead':'');
+    order.appendChild(im); }
 }
-function attackTargets(u) {
-  if (u.acted) return [];
-  if (HERO_DEFS[u.kind].burst)
-    return foes().filter(f => Math.abs(f.x - u.x) + Math.abs(f.y - u.y) === 1);
-  const out = [];
-  for (const [dx, dy] of DIRS) for (let s = 1; s <= u.range; s++) {
-    const x = u.x + dx * s, y = u.y + dy * s;
-    if (!inB(x, y) || blocked(x, y)) break;
-    const t = unitAt(x, y);
-    if (t) { if (t.side === 'foe') out.push(t); break; }
-  }
-  return out;
+function clearArrows(){ document.querySelectorAll('.arrow').forEach(e=>e.remove()); }
+function previewPush(id){
+  if(busy||!selected||selected.acted)return;
+  const f=S.units.find(u=>u.id===id);
+  if(!f||f.side!=='foe'||!attackTargets().includes(f))return;
+  const clone=S.units.map(u=>({...u}));
+  const ch=clone.find(u=>u.id===selected.id), cf=clone.find(u=>u.id===f.id);
+  const evs=heroAttack(clone,S.blocked,ch,cf);
+  previewTiles=new Set(evs.filter(e=>e.x!==undefined).map(e=>key(e.x,e.y)));
+  render();
+  // arrow from hero through target along push direction
+  const dx=Math.sign(f.x-selected.x),dy=Math.sign(f.y-selected.y);
+  const step=Math.abs(f.x-selected.x)>=Math.abs(f.y-selected.y)?[dx,0]:[0,dy];
+  const [x1,y1]=tileCenter(selected.x,selected.y);
+  const end=clone.find(u=>u.id===f.id);
+  const [x2,y2]=tileCenter(end.x+step[0]*0.4,end.y+step[1]*0.4);
+  const a=document.createElement('div'); a.className='arrow';
+  const len=Math.hypot(x2-x1,y2-y1);
+  a.style.left=x1+'px'; a.style.top=(y1-30)+'px'; a.style.width=len+'px';
+  a.style.transform=`rotate(${Math.atan2(y2-y1,x2-x1)}rad)`;
+  $('fx').appendChild(a);
+  const total=evs.reduce((s,e)=>s+(e.dmg||0),0);
+  hint(`<b>${selected.name}</b> → <b>${f.name}</b>: ${selected.dmg} damage + push${evs.length>2?' <b>CHAIN!</b>':''} — total <b>${total}</b> damage${cf.hp<=0?', and it drops!':''}. Click to strike!`);
 }
-/* ---------- push chains: the heart of the game ---------- */
-function pushUnit(u, dx, dy, depth, events) {
-  events.chain = Math.max(events.chain, depth);
-  if (!PUSH_ENABLED || u.dead) return;
-  const nx = u.x + dx, ny = u.y + dy;
-  if (!inB(nx, ny)) { hurt(u, 2, 'off the parade route!', events); u.x = nx; u.y = ny; return; }
-  const other = unitAt(nx, ny);
-  if (other) {
-    hurt(u, 1, 'collision!', events); hurt(other, 1, 'collision!', events);
-    pushUnit(other, dx, dy, depth + 1, events);
-    if (!unitAt(nx, ny) && !u.dead) { u.x = nx; u.y = ny; }
-    return;
-  }
-  if (terrainAt(nx, ny) === '~') {
-    u.x = nx; u.y = ny; splash(u); hurt(u, 99, 'into the pond!', events); return;
-  }
-  if (blocked(nx, ny)) { bonk(nx, ny); hurt(u, 1, 'bonk!', events); return; }
-  u.x = nx; u.y = ny;
+function clickUnit(id){
+  if(busy||S.over)return;
+  const u=S.units.find(x=>x.id===id); if(!u||!alive(u))return;
+  if(u.side==='hero'){ if(!u.acted){ selected=u; sfx(520,.06); render();
+    hint(`<b>${u.name}</b> — ${u.skill}. Blue tiles: move. Click a glowing bandit to attack.`); } return; }
+  if(selected&&attackTargets().includes(u)) doAttack(u);
+  else { selected=u; render();
+    hint(`<b>${u.name}</b>, ${u.title}. It will strike the red tile for <b>${u.intent?u.intent.dmg:u.dmg}</b>. Shove it and the blow lands on empty grass!`); }
 }
-function hurt(u, dmg, why, events) {
-  if (u.dead) return;
-  u.hp -= dmg; u.flash = 1;
-  floater(u.x, u.y, dmg >= 99 ? 'SPLASH!' : '-' + dmg, u.side === 'foe' ? '#d14d41' : '#205ea6');
-  burst(u.x, u.y, u.side === 'foe' ? '#d14d41' : '#4385be', 8);
-  if (u.hp <= 0) {
-    u.dead = true; burst(u.x, u.y, '#f2c14e', 16);
-    if (u.side === 'foe') { campaign.score += 100; log(`<b>${FOE_DEFS[u.kind].name}</b> is out of the parade ${why} +100`); }
-    else log(`<b>${HERO_DEFS[u.kind].name}</b> is down! The parade plays on…`);
-  }
+async function doMove(x,y){
+  if(busy||!selected||selected.moved)return;
+  snapshot(); busy=true; selected.x=x; selected.y=y; selected.moved=true;
+  sfx(440,.08,'sine'); render(); await sleep(400); busy=false; render();
+  const t=attackTargets();
+  hint(t.length?`Now click a glowing bandit — <b>${selected.name}</b> hits for ${selected.dmg} and <b>pushes</b>. Hover to preview the chain!`
+               :`No bandit in range. Press <b>Wait</b>, pick another hero, or <b>End Turn</b>.`);
 }
-function heroAttack(u, target) {
-  if (busy || u.acted || G.phase !== 'player') return;
-  busy = true; u.acted = true; u.moved = true;
-  const events = { chain: 0 };
-  const before = new Map(G.units.map(w => [w, [w.x, w.y]]));
-  u.face = target.x >= u.x ? 1 : -1;
-  lunge(u, target);
-  setTimeout(() => {
-    if (HERO_DEFS[u.kind].burst) {
-      ring(u.x, u.y, '#ce5d97'); sfx('burst');
-      for (const f of attackTargetsSnapshot(u)) {
-        hurt(f, u.dmg, 'confetti!', events);
-        if (!f.dead) pushUnit(f, Math.sign(f.x - u.x), Math.sign(f.y - u.y), 1, events);
-      }
+async function playEvents(evs,actor){
+  let chain=0;
+  for(const e of evs){
+    const u=S.units.find(x=>x.id===e.id);
+    if(e.t==='hurt'||e.t==='crash'){
+      if(e.t==='crash')chain++;
+      const el=unitEls.get(e.id); if(el){el.classList.remove('hit');void el.offsetWidth;el.classList.add('hit');}
+      floater(e.x,e.y,'-'+e.dmg+(e.what==='pond'?' 💦':e.what==='fence'?' 🪵':e.what==='cottage'?' 🏠':''),e.t==='crash'?'chain':'');
+      burst(e.x,e.y,e.what==='pond'?['#7fd4e8','#c9f2ff','#3aa99f']:['#ffd23e','#ff9a3c','#fff3c4'],e.t==='crash'?20:13);
+      sfx(e.t==='crash'?150:230,.16,'square',.09); if(e.t==='crash')shake();
+      if(u&&u.hp<=0){ S.score+=u.side==='foe'?150:0; floater(u.x,u.y,'KO! +150','good'); sfx(880,.25,'triangle',.14); }
+    }
+    if(e.t==='splash'){ burst(e.x,e.y,['#7fd4e8','#ffffff','#3aa99f'],26); sfx(300,.3,'sine',.14); }
+    render(); await sleep(e.t==='shove'?330:430);
+  }
+  if(chain>=2){ banner('💥 PUSH CHAIN ×'+chain+'!','The parade route pays off'); S.score+=chain*40; }
+}
+async function doAttack(target){
+  if(busy||!selected||selected.acted)return;
+  snapshot(); busy=true; previewTiles.clear(); clearArrows();
+  const hero=selected; hero.acted=true; hero.moved=true;
+  sfx(660,.1,'triangle',.13);
+  // NOTE: heroAttack mutates immediately; animate the resulting events over the new state.
+  const evs=heroAttack(S.units,S.blocked,hero,target);
+  render(); await playEvents(evs,hero);
+  busy=false;
+  if(checkBattleEnd())return;
+  const next=heroes().find(u=>alive(u)&&!u.acted);
+  if(next){ selected=next; hint(`<b>${next.name}</b> next — ${next.skill}.`); }
+  else hint('All heroes acted. <b>End Turn</b> — bandits strike their red tiles… unless you moved them!');
+  render();
+}
+async function endTurn(){
+  if(busy||S.over)return;
+  snapshot(); busy=true; previewTiles.clear(); clearArrows();
+  banner('Bandits strike!','…at the red tiles, if they still can');
+  await sleep(750);
+  for(const f of foes().filter(alive)){
+    if(!f.intent)continue;
+    const [mx,my]=f.intent.moveTo;
+    if((mx!==f.x||my!==f.y)&&!unitAt(S.units,mx,my)&&!S.blocked.has(key(mx,my))){
+      f.x=mx;f.y=my; render(); await sleep(380); }
+    const victim=unitAt(S.units,f.intent.tx,f.intent.ty);
+    if(victim&&victim.side==='hero'){
+      victim.hp-=f.intent.dmg;
+      const el=unitEls.get(victim.id); if(el){el.classList.remove('hit');void el.offsetWidth;el.classList.add('hit');}
+      floater(victim.x,victim.y,'-'+f.intent.dmg); burst(victim.x,victim.y,['#e2543e','#ffb0a0'],14);
+      sfx(170,.18,'square',.1); shake(); render(); await sleep(520);
+      if(victim.hp<=0){ floater(victim.x,victim.y,victim.name+' is down!'); S.hearts--; }
     } else {
-      sfx(u.kind === 'momo' ? 'arrow' : 'shove');
-      hurt(target, u.dmg, 'shoved!', events);
-      if (!target.dead) pushUnit(target, Math.sign(target.x - u.x) || u.face, Math.sign(target.y - u.y), 1, events);
+      floater(f.intent.tx,f.intent.ty,'whiff!','good'); sfx(900,.09,'sine',.07); await sleep(330);
     }
-    finishAction(u, before, events);
-  }, 170);
-}
-function attackTargetsSnapshot(u) {
-  return foes().filter(f => Math.abs(f.x - u.x) + Math.abs(f.y - u.y) === 1);
-}
-function finishAction(u, before, events) {
-  for (const w of G.units) {
-    const b = before.get(w);
-    if (b && (b[0] !== w.x || b[1] !== w.y) && !w.dead) animateMove(w, b[0], b[1]);
-    if (w.side === 'foe' && !w.dead) w.intent = null;   // shoved = aim broken, replans below
+    render();
   }
-  if (events.chain >= 2) {
-    campaign.chains++; campaign.score += 50 * events.chain;
-    banner(`CHAIN ×${events.chain}!`, '#bc5215'); sfx('chain');
-    log(`<b>Chain ×${events.chain}!</b> The crowd goes mild-to-wild. +${50 * events.chain}`);
+  busy=false;
+  if(S.hearts<=0||heroes().every(u=>!alive(u)))return gameOver(false);
+  S.turn++; S.score+=25;
+  for(const u of S.units){u.acted=false;u.moved=false;}
+  planIntents(S.units,S.blocked);
+  selected=heroes().find(alive);
+  banner('Turn '+S.turn,'New red tiles — plan the next push');
+  hint(`Turn ${S.turn}. <b>${selected.name}</b> to move. Remember: pushing a bandit spoils its telegraphed strike.`);
+  render();
+}
+function checkBattleEnd(){
+  if(foes().some(alive))return false;
+  S.score+=300+S.hearts*100;
+  if(S.battle>=2){ gameOver(true); return true; }
+  showUpgrade(); return true;
+}
+function showUpgrade(){
+  const row=$('uprow'); row.innerHTML='';
+  $('upsub').textContent=`${S.name} cleared! Score ${S.score}. The village cheers — pick one blessing for Battle ${S.battle+2}.`;
+  for(const up of UPGRADES){
+    const c=document.createElement('div'); c.className='upcard panel';
+    c.innerHTML=`<img src="assets/${up.img}.png"><h3>${up.title}</h3><p>${up.text}</p>`;
+    c.onclick=()=>{ up.apply(S.heroState); sfx(784,.2); $('upov').classList.add('hidden');
+      S.battle++; for(const id in unitEls)unitEls.delete(id);
+      document.querySelectorAll('.unit').forEach(e=>e.remove());
+      startBattle(S.battle); };
+    row.appendChild(c);
   }
-  planFoes(true);
-  setTimeout(() => { busy = false; checkEnd(); refreshHud(); }, 340);
+  $('upov').classList.remove('hidden'); sfx(659,.25);
 }
-/* ---------- goblin brains: perfect information, always telegraphed ---------- */
-function foeTargetsFrom(f, x, y) {
-  const out = [];
-  for (const [dx, dy] of DIRS) for (let s = 1; s <= f.range; s++) {
-    const tx = x + dx * s, ty = y + dy * s;
-    if (!inB(tx, ty)) break;
-    if (terrainAt(tx, ty) === 'H' && G.houses[key(tx, ty)] > 0) { out.push([tx, ty, 'house']); break; }
-    if (blocked(tx, ty)) break;
-    const t = unitAt(tx, ty);
-    if (t && t !== f) { if (t.side === 'hero') out.push([tx, ty, 'hero']); break; }
-  }
-  return out;
+function gameOver(win){
+  S.over=true; render();
+  $('endtitle').innerHTML=win?'🏆 The Parade is Saved!':'💔 The Parade Scatters…';
+  $('endsub').textContent=win
+    ?`All 3 battles won in style. Final score ${S.score} · village hearts ${'♥'.repeat(Math.max(0,S.hearts))}. Seraphine, Pip and Liora take a bow.`
+    :`The bandits win this round. Score ${S.score}. Tip: push bandits off their red tiles — a shoved bandit whiffs!`;
+  $('endheroes').innerHTML=HERO_DEFS.map(d=>
+    `<figure><img src="assets/${d.id}.png"><figcaption>${d.name}<small>${d.title}</small></figcaption></figure>`).join('');
+  $('endov').classList.remove('hidden');
+  if(win){banner('🏆 VICTORY!','Final score '+S.score);sfx(880,.4);}
 }
-function planFoe(f) {
-  // BFS over walkable tiles; prefer a spot that can hit a house, then a hero, then closest approach.
-  const seen = new Map([[key(f.x, f.y), 0]]), q = [[f.x, f.y]];
-  while (q.length) {
-    const [x, y] = q.shift(), d = seen.get(key(x, y));
-    if (d >= f.move) continue;
-    for (const [dx, dy] of DIRS) {
-      const nx = x + dx, ny = y + dy;
-      if (!inB(nx, ny) || seen.has(key(nx, ny)) || blocked(nx, ny) || terrainAt(nx, ny) === '~') continue;
-      const occ = unitAt(nx, ny);
-      if (occ && occ !== f) continue;
-      seen.set(key(nx, ny), d + 1); q.push([nx, ny]);
-    }
-  }
-  let best = null;
-  for (const k of seen.keys()) {
-    const [x, y] = k.split(',').map(Number);
-    const hits = foeTargetsFrom(f, x, y);
-    const house = hits.find(h => h[2] === 'house'), hero = hits.find(h => h[2] === 'hero');
-    let nearest = 99;
-    for (const h of heroes()) nearest = Math.min(nearest, Math.abs(h.x - x) + Math.abs(h.y - y));
-    for (const hk in G.houses) if (G.houses[hk] > 0) {
-      const [hx, hy] = hk.split(',').map(Number);
-      nearest = Math.min(nearest, Math.abs(hx - x) + Math.abs(hy - y));
-    }
-    const score = (house ? 1000 : hero ? 600 : 0) - nearest * 10 - seen.get(k);
-    if (!best || score > best.score) best = { score, x, y, hit: house || hero || null };
-  }
-  f.intent = best && best.hit ? { mx: best.x, my: best.y, tx: best.hit[0], ty: best.hit[1], dmg: f.dmg }
-                               : { mx: best ? best.x : f.x, my: best ? best.y : f.y, tx: null, ty: null, dmg: f.dmg };
-}
-function planFoes(keepMoved) { for (const f of foes()) planFoe(f); }
-function endTurn() {
-  if (busy || G.phase !== 'player' || G.over) return;
-  busy = true; G.phase = 'foe'; refreshHud();
-  const queue = foes().slice();
-  const step = () => {
-    const f = queue.shift();
-    if (!f) return afterFoes();
-    if (f.dead || !f.intent) return step();
-    const it = f.intent, ox = f.x, oy = f.y;
-    if (freeTile(it.mx, it.my) || (it.mx === f.x && it.my === f.y)) { f.x = it.mx; f.y = it.my; }
-    f.face = it.tx !== null && it.tx < f.x ? -1 : 1;
-    animateMove(f, ox, oy);
-    setTimeout(() => {
-      if (it.tx !== null && !f.dead) {
-        // strike only if the telegraphed tile is still in line/range from where it stands
-        const dx = Math.sign(it.tx - f.x), dy = Math.sign(it.ty - f.y);
-        const dist = Math.abs(it.tx - f.x) + Math.abs(it.ty - f.y);
-        const straight = (dx === 0) !== (dy === 0);
-        if (straight && dist >= 1 && dist <= f.range) {
-          lunge(f, { x: it.tx, y: it.ty }); sfx('hit'); shake = Math.max(shake, 2);
-          const victim = unitAt(it.tx, it.ty);
-          if (victim && victim.side === 'hero') hurt(victim, it.dmg, 'hit!', {});
-          else if (terrainAt(it.tx, it.ty) === 'H' && G.houses[key(it.tx, it.ty)] > 0) {
-            G.houses[key(it.tx, it.ty)] -= it.dmg;
-            floater(it.tx, it.ty, 'CRACK!', '#a02c22'); burst(it.tx, it.ty, '#d14d41', 12);
-            log(G.houses[key(it.tx, it.ty)] <= 0 ? 'A cottage roof caves in! Protect the rest!'
-                                                 : 'A cottage takes a hit — its heart flickers!');
-          }
-        }
-      }
-      refreshHud();
-      setTimeout(step, 190);
-    }, 300);
-  };
-  step();
-}
-function afterFoes() {
-  // scheduled spawns arrive with a telegraphed emergence
-  for (const [turn, kind, x, y] of G.def.spawns) {
-    if (turn === G.turn + 1) {
-      let sx = x, sy = y;
-      if (!freeTile(sx, sy)) { let found = false;
-        for (let r = 1; r < 4 && !found; r++) for (let yy = 0; yy < N && !found; yy++) for (let xx = 0; xx < N; xx++)
-          if (Math.abs(xx - x) + Math.abs(yy - y) === r && freeTile(xx, yy)) { sx = xx; sy = yy; found = true; break; }
-        if (!found) continue;
-      }
-      const f = addFoe(kind, sx, sy); f.emerged = G.turn + 1;
-      burst(sx, sy, '#8a5a33', 14); log(`A <b>${FOE_DEFS[kind].name}</b> pops out of a burrow!`);
-    }
-  }
-  G.turn++;
-  for (const h of heroes()) { h.moved = false; h.acted = false; }
-  G.movedFrom = null;
-  planFoes();
-  G.phase = 'player'; busy = false;
-  const next = heroes().find(h => !h.acted);
-  if (next) select(next);
-  if (!checkEnd()) { banner('Turn ' + G.turn, '#205ea6'); refreshHud(); }
-}
-function checkEnd() {
-  if (G.over) return true;
-  const spawnsLeft = G.def.spawns.some(([t]) => t > G.turn);
-  if (heartsLeft() <= 0 || heroes().length === 0) {
-    G.over = true; G.won = false;
-    showSheet(`<h2>The parade disperses…</h2>
-      <p>${heartsLeft() <= 0 ? 'Every cottage heart went out.' : 'All three heroes are down.'}
-      Score ${campaign.score}. The goblins do a little dance. Rude.</p>
-      <button class="go" onclick="retryBattle()">Try this battle again</button>`);
-    return true;
-  }
-  if ((foes().length === 0 && !spawnsLeft) || G.turn > G.def.turns) {
-    G.over = true; G.won = true;
-    campaign.score += 150 + heartsLeft() * 25;
-    sfx('win');
-    if (G.idx >= BATTLES.length - 1) {
-      showSheet(`<h2>🎉 THE GRAND PARADE!</h2>
-        <p>Every cottage stands, every goblin is thoroughly shoved, and Pip finally gets his parade.
-        Final score <b>${campaign.score}</b> · chains landed <b>${campaign.chains}</b>.</p>
-        <button class="go" onclick="restartCampaign()">Parade again</button>`);
-    } else {
-      showSheet(`<h2>${G.def.name} saved!</h2>
-        <p>Score <b>${campaign.score}</b>. The village offers one gift before the next lane:</p>
-        <div class="choices">
-          <button class="choice" onclick="pickUpgrade('pipDmg')"><span class="ico">🛡️</span>Pip's shield gets heavier<br><b>+1 shove damage</b></button>
-          <button class="choice" onclick="pickUpgrade('momoMove')"><span class="ico">🍃</span>Momo's boots get breezier<br><b>+1 movement</b></button>
-          <button class="choice" onclick="pickUpgrade('tildaHp')"><span class="ico">🎩</span>Tilda's hat gets taller<br><b>+2 max HP, heal all</b></button>
-        </div>`);
-    }
-    refreshHud(); return true;
-  }
-  return false;
-}
-function showSheet(html) { $('sheet').innerHTML = html; $('overlay').classList.add('on'); }
-function hideSheet() { $('overlay').classList.remove('on'); }
-window.pickUpgrade = k => {
-  campaign.upgrades[k]++;
-  hideSheet(); campaign.battle++;
-  startBattle(campaign.battle, true);
-  if (k === 'tildaHp') for (const h of heroes()) h.hp = h.maxHp;
-  refreshHud();
-};
-window.retryBattle = () => { hideSheet(); startBattle(G.idx, false); };
-window.restartCampaign = () => { hideSheet(); campaign = newCampaign(); startBattle(0, false); };
-
-/* ---------- selection, input, HUD ---------- */
-function select(u) {
-  G.selected = u;
-  if (!u) return;
-  const d = HERO_DEFS[u.kind];
-  $('selName').textContent = `${d.name} ${d.title}`;
-  $('selInfo').innerHTML = `${d.blurb}<br><b>HP ${u.hp}/${u.maxHp}</b> · move ${u.move} · ` +
-    (u.acted ? 'already acted this turn.' : u.moved ? 'moved — now pick a glowing goblin!' : 'blue tiles = walk, glowing goblin = shove.');
-}
-function refreshHud() {
-  $('battleLabel').textContent = `Battle ${G.idx + 1} of ${BATTLES.length} · ${G.def.name}`;
-  $('objective').textContent = foes().length === 0 ? 'Lane clear!' :
-    `Survive ${G.def.turns} turns or clear ${foes().length} goblin${foes().length > 1 ? 's' : ''}!`;
-  const total = Object.keys(G.houses).length * 2;
-  $('hearts').innerHTML = '♥'.repeat(heartsLeft()) + '<span class="lost">' + '♥'.repeat(total - heartsLeft()) + '</span>';
-  $('turnLabel').textContent = `Turn ${Math.min(G.turn, G.def.turns)}/${G.def.turns} · Score ${campaign.score}` +
-    (G.phase === 'foe' ? ' · goblins moving…' : '');
-  $('endTurn').disabled = busy || G.phase !== 'player' || G.over;
-  if (G.selected && !G.selected.dead) select(G.selected);
-}
-cv.addEventListener('mousemove', e => {
-  const r = cv.getBoundingClientRect();
-  const mx = (e.clientX - r.left) * cv.width / r.width, my = (e.clientY - r.top) * cv.height / r.height;
-  const tx = Math.floor((mx - BX) / TILE), ty = Math.floor((my - BY) / TILE);
-  hover = inB(tx, ty) ? [tx, ty] : null;
+$('startbtn').onclick=()=>{ $('titleov').classList.add('hidden'); sfx(587,.15);
+  banner(S.name,'Red tiles = where bandits will strike. Push them!'); };
+$('againbtn').onclick=()=>{ $('endov').classList.add('hidden');
+  document.querySelectorAll('.unit').forEach(e=>e.remove()); unitEls.clear(); newGame(); };
+$('endbtn').onclick=endTurn;
+$('undobtn').onclick=undo;
+$('waitbtn').onclick=()=>{ if(busy||!selected||selected.acted)return; snapshot();
+  selected.acted=true; const next=heroes().find(u=>alive(u)&&!u.acted);
+  if(next)selected=next; render(); };
+document.addEventListener('keydown',e=>{
+  if(e.key==='Tab'){ e.preventDefault(); const hs=heroes().filter(u=>alive(u)&&!u.acted);
+    if(hs.length){ selected=hs[(hs.indexOf(selected)+1)%hs.length]; render(); } }
+  else if(e.key==='u'||e.key==='U')undo();
+  else if(e.key===' '){ e.preventDefault(); if(!$('titleov').classList.contains('hidden'))$('startbtn').click(); else endTurn(); }
 });
-cv.addEventListener('click', () => {
-  if (!hover || busy || G.phase !== 'player' || G.over) return;
-  const [tx, ty] = hover, clicked = unitAt(tx, ty), sel = G.selected;
-  if (clicked && clicked.side === 'hero') { select(clicked); sfx('pick'); return; }
-  if (!sel || sel.dead) return;
-  if (clicked && clicked.side === 'foe' && attackTargets(sel).includes(clicked)) { heroAttack(sel, clicked); return; }
-  if (HERO_DEFS[sel.kind].burst && clicked && clicked.side === 'foe') return;
-  if (!sel.moved && reachable(sel).has(key(tx, ty))) {
-    G.movedFrom = { u: sel, x: sel.x, y: sel.y };
-    const ox = sel.x, oy = sel.y;
-    sel.x = tx; sel.y = ty; sel.moved = true; sel.face = tx >= ox ? 1 : -1;
-    animateMove(sel, ox, oy); sfx('step'); planFoes(); refreshHud();
-  }
-});
-$('endTurn').onclick = endTurn;
-$('undoBtn').onclick = () => {
-  const m = G.movedFrom;
-  if (!m || busy || m.u.acted) return;
-  const ox = m.u.x, oy = m.u.y;
-  m.u.x = m.x; m.u.y = m.y; m.u.moved = false; G.movedFrom = null;
-  animateMove(m.u, ox, oy); planFoes(); refreshHud();
-};
-$('restartBtn').onclick = () => { if (!busy) { hideSheet(); startBattle(G.idx, false); } };
-$('soundBtn').onclick = () => { soundOn = !soundOn; $('soundBtn').textContent = soundOn ? '♪ Sound on' : '♪ Sound off'; };
-addEventListener('keydown', e => {
-  if (e.code === 'Space') { e.preventDefault(); endTurn(); }
-  if (e.key === 'u' || e.key === 'U') $('undoBtn').click();
-  const i = ['1', '2', '3'].indexOf(e.key);
-  if (i >= 0 && heroes()[i]) select(heroes()[i]);
-});
-/* ---------- juice: motion personality = bouncy parade (anticipation, hop, stagger) ---------- */
-function animateMove(u, ox, oy) {
-  anims.push({ u, x0: ox, y0: oy, x1: u.x, y1: u.y, t: 0, dur: 260 + 90 * (Math.abs(u.x - ox) + Math.abs(u.y - oy)) });
+function fit(){ const s=Math.min(innerWidth/1280,innerHeight/720);
+  $('stage').style.transform=`scale(${s})`; }
+addEventListener('resize',fit); fit();
+newGame();
+// ---- deterministic screenshot states (?shot=title|battle|chain|upgrade|victory)
+if(SHOT==='battle'||SHOT==='chain'||SHOT==='upgrade'||SHOT==='victory'){
+  $('titleov').classList.add('hidden');
 }
-function lunge(u, target) { u.lunge = { dx: Math.sign(target.x - u.x), dy: Math.sign(target.y - u.y), t: 0 }; }
-function burst(tx, ty, color, n) {
-  for (let i = 0; i < n; i++) particles.push({
-    x: BX + tx * TILE + 18, y: BY + ty * TILE + 16,
-    vx: (rnd() - .5) * 90, vy: -30 - rnd() * 70, life: 0, max: 420 + rnd() * 320, color, s: 2 + (rnd() * 2 | 0) });
+if(SHOT==='battle'){
+  // archer selected, brute in range: move tiles + intents + target all visible
+  const archer=S.units.find(u=>u.id==='archer'); archer.x=3;archer.y=3;
+  const brute=S.units.find(u=>u.kind==='brute'); brute.x=5;brute.y=3;
+  const gob=S.units.find(u=>u.kind==='goblin'); gob.x=6;gob.y=3;
+  foes().filter(u=>u.kind==='goblin')[1].x=4; foes().filter(u=>u.kind==='goblin')[1].y=1;
+  planIntents(S.units,S.blocked); selected=archer; S.score=420;
+  render(); previewPush(brute.id);
+  hint('<b>Pip</b> lines up a Thumping Arrow: hit Bram, <b>push him into Skrit</b>, chain damage! Hover any bandit to preview the whole chain.');
 }
-function splash(u) { burst(u.x, u.y, '#7ec8e3', 22); burst(u.x, u.y, '#fffcf0', 10); sfx('splash'); }
-function bonk(tx, ty) { burst(tx, ty, '#f2c14e', 10); floater(tx, ty, 'BONK!', '#bc5215'); sfx('bonk'); shake = Math.max(shake, 2); }
-function ring(tx, ty, color) {
-  for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2;
-    particles.push({ x: BX + tx * TILE + 18, y: BY + ty * TILE + 18, vx: Math.cos(a) * 85, vy: Math.sin(a) * 85,
-      life: 0, max: 380, color: i % 3 ? color : '#f2c14e', s: 2 }); }
+if(SHOT==='chain'){
+  const knight=S.units.find(u=>u.id==='knight'); knight.x=4;knight.y=2;
+  const brute=S.units.find(u=>u.kind==='brute'); brute.x=5;brute.y=2; brute.hp=6;
+  const gobs=foes().filter(u=>u.kind==='goblin'); gobs[0].x=6;gobs[0].y=2;gobs[0].hp=3; gobs[1].x=5;gobs[1].y=4;
+  planIntents(S.units,S.blocked); selected=knight; S.score=860; S.turn=3;
+  render();
+  floater(5,2,'-2'); floater(6,2,'-1 💥','chain'); floater(7,2,'CHAIN ×2!','chain');
+  burst(6,2,['#ffd23e','#ff9a3c','#fff3c4'],22); burst(5,2,['#ffd23e','#fff3c4'],14);
+  banner('💥 PUSH CHAIN!','Bram crashes into Skrit — one shove, two bandits',true);
+  hint('<b>Seraphine</b> shoved Bram into Skrit: collision damage, and Skrit is shoved onward. That is the whole parade trick!');
 }
-function floater(tx, ty, text, color) {
-  floaters.push({ x: BX + tx * TILE + 18, y: BY + ty * TILE + 2, text, color, life: 0 });
+if(SHOT==='upgrade'){ S.score=1150; render(); showUpgrade(); }
+if(SHOT==='victory'){ S.score=2480; gameOver(true); }
+// ---- scripted live-play check (?demo=1): move, attack with chain, end turn, undo
+if(params.get('demo')){
+  $('titleov').classList.add('hidden');
+  (async()=>{
+    const log=[];
+    const archer=S.units.find(u=>u.id==='archer'); selected=archer; render();
+    await doMove(3,5); log.push('moved:'+archer.x+','+archer.y);
+    const brute=S.units.find(u=>u.kind==='brute'); brute.x=4;brute.y=5;
+    const gob=foes().find(u=>u.kind==='goblin'); gob.x=5;gob.y=5;
+    planIntents(S.units,S.blocked); render();
+    await doAttack(brute);
+    log.push('bruteHp:'+brute.hp,'gobHp:'+gob.hp,'brutePos:'+brute.x+','+brute.y);
+    await endTurn(); log.push('turn:'+S.turn,'hearts:'+S.hearts);
+    undo(); log.push('afterUndoTurn:'+S.turn);
+    document.title='DEMO-OK '+log.join(' ');
+    const d=document.createElement('div'); d.id='demolog'; d.textContent=document.title;
+    document.body.appendChild(d);
+  })();
 }
-let bannerState = null;
-function banner(text, color) { bannerState = { text, color, life: 0 }; }
-function sfx(kind) {
-  if (!soundOn) return;
-  try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
-    const notes = { pick: [660, .06], step: [330, .05], shove: [180, .14], arrow: [880, .1], burst: [520, .2],
-      hit: [140, .16], bonk: [220, .12], splash: [300, .25], chain: [990, .22], win: [784, .4] };
-    const [f, d] = notes[kind] || [440, .1];
-    o.type = kind === 'hit' || kind === 'shove' ? 'square' : 'triangle';
-    o.frequency.setValueAtTime(f, t);
-    o.frequency.exponentialRampToValueAtTime(Math.max(60, f * (kind === 'splash' ? .4 : 1.4)), t + d);
-    g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
-    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + d);
-  } catch (e) { /* silent parade */ }
-}
-
-/* ---------- rendering ---------- */
-const tileCenter = (x, y) => [BX + x * TILE + TILE / 2, BY + y * TILE + TILE / 2];
-function drawTile(x, y) {
-  const px = BX + x * TILE, py = BY + y * TILE, t = G.terrain[y][x], h = hash2(x, y);
-  ctx.fillStyle = (x + y) % 2 ? '#8fce4e' : '#84c446';
-  ctx.fillRect(px, py, TILE, TILE);
-  ctx.fillStyle = 'rgba(255,255,240,.20)';
-  for (let i = 0; i < 3; i++) ctx.fillRect(px + 4 + hash2(x * 3 + i, y) * 28, py + 4 + hash2(x, y * 3 + i) * 28, 2, 3);
-  if (h > .86) { ctx.fillStyle = h > .93 ? '#fff3cf' : '#ce5d97';
-    ctx.fillRect(px + 6 + h * 20, py + 8 + h * 16, 3, 3); ctx.fillStyle = '#f2c14e';
-    ctx.fillRect(px + 7 + h * 20, py + 9 + h * 16, 1, 1); }
-  if (t === '~') {
-    ctx.fillStyle = '#4db8d6'; ctx.fillRect(px, py, TILE, TILE);
-    ctx.fillStyle = '#3aa3c4'; ctx.fillRect(px, py + TILE - 6, TILE, 6);
-    ctx.fillStyle = 'rgba(255,252,240,.75)';
-    const wob = Math.sin(timeMs / 420 + x * 1.7 + y) * 3;
-    ctx.fillRect(px + 6 + wob, py + 10, 10, 2); ctx.fillRect(px + 18 - wob, py + 22, 10, 2);
-    if (h > .6) { ctx.fillStyle = '#66800b'; ctx.fillRect(px + 24, py + 6, 8, 5);
-      ctx.fillStyle = '#ce5d97'; ctx.fillRect(px + 27, py + 4, 3, 3); }
-  }
-  ctx.fillStyle = 'rgba(76,122,30,.55)';
-  for (let i = 0; i < 4; i++) { const gx = px + 3 + hash2(x + i * 9, y * 2) * 29, gy = py + 26 + hash2(x * 2, y + i * 7) * 7;
-    ctx.fillRect(gx, gy, 2, 5); ctx.fillRect(gx + 3, gy + 2, 2, 3); }
-  if (t === '~') { ctx.fillStyle = '#e8d9a0';
-    if (terrainAt(x, y - 1) !== '~') ctx.fillRect(px, py, TILE, 3);
-    if (terrainAt(x, y + 1) !== '~') ctx.fillRect(px, py + TILE - 3, TILE, 3);
-    if (terrainAt(x - 1, y) !== '~') ctx.fillRect(px, py, 3, TILE);
-    if (terrainAt(x + 1, y) !== '~') ctx.fillRect(px + TILE - 3, py, 3, TILE); }
-  ctx.strokeStyle = 'rgba(76,122,30,.35)'; ctx.lineWidth = 1;
-  ctx.strokeRect(px + .5, py + .5, TILE - 1, TILE - 1);
-}
-function drawIntent(f) {
-  if (!f.intent || f.intent.tx === null) return;
-  const { tx, ty } = f.intent, px = BX + tx * TILE, py = BY + ty * TILE;
-  const pulse = .55 + .3 * Math.sin(timeMs / 160);
-  ctx.fillStyle = `rgba(209,77,65,${pulse * .45})`; ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
-  ctx.strokeStyle = '#d14d41'; ctx.lineWidth = 2; ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
-  // arrow from goblin to target
-  const [x0, y0] = tileCenter(f.intent.mx, f.intent.my), [x1, y1] = tileCenter(tx, ty);
-  ctx.strokeStyle = 'rgba(160,44,34,.95)'; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(x0, y0 - 8);
-  ctx.lineTo(x1 - Math.sign(x1 - x0) * 8, y1 - 8 - Math.sign(y1 - y0) * 8); ctx.stroke();
-  ctx.fillStyle = '#a02c22';
-  ctx.beginPath(); ctx.arc(px + TILE - 8, py + 8, 7, 0, 7); ctx.fill();
-  ctx.fillStyle = '#fffcf0'; ctx.font = 'bold 10px Trebuchet MS'; ctx.textAlign = 'center';
-  ctx.fillText(String(f.intent.dmg), px + TILE - 8, py + 12);
-}
-function drawUnit(u) {
-  let gx = u.px, gy = u.py;
-  const hop = Math.abs(Math.sin(timeMs / 300 + u.x * 2 + u.y)) * (u.side === 'hero' && !u.acted && G.phase === 'player' ? 2 : 1);
-  let lx = 0, ly = 0, squash = 1;
-  if (u.lunge) { const k = Math.sin(Math.min(1, u.lunge.t / 240) * Math.PI);
-    lx = u.lunge.dx * 9 * k; ly = u.lunge.dy * 7 * k; squash = 1 - .12 * k; }
-  const cx = BX + gx * TILE + TILE / 2 + lx, bottom = BY + gy * TILE + TILE - 2 - hop + ly;
-  ctx.fillStyle = 'rgba(43,33,24,.28)';
-  ctx.beginPath(); ctx.ellipse(cx, BY + gy * TILE + TILE - 3, 13, 4, 0, 0, 7); ctx.fill();
-  if (u.flash > 0) { ctx.globalAlpha = .55; ctx.fillStyle = '#fffcf0';
-    ctx.beginPath(); ctx.arc(cx, bottom - 16, 17, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-  drawSprite(u.kind, cx, bottom, 3, u.face < 0, squash);
-  // hp hearts
-  for (let i = 0; i < u.maxHp; i++) {
-    ctx.fillStyle = i < u.hp ? (u.side === 'hero' ? '#d14d41' : '#5e409d') : 'rgba(43,33,24,.25)';
-    const hx = cx - u.maxHp * 4.5 + i * 9;
-    ctx.fillRect(hx, bottom - 57, 3, 3); ctx.fillRect(hx + 4, bottom - 57, 3, 3);
-    ctx.fillRect(hx, bottom - 54, 7, 2); ctx.fillRect(hx + 2, bottom - 52, 3, 2);
-  }
-  if (u.side === 'hero' && u.acted) { ctx.fillStyle = 'rgba(255,252,240,.85)';
-    ctx.font = 'bold 11px Trebuchet MS'; ctx.textAlign = 'center'; ctx.fillText('✓', cx + 20, bottom - 42); }
-}
-function draw() {
-  ctx.save();
-  if (shake > 0) ctx.translate((rnd() - .5) * shake * 2, (rnd() - .5) * shake * 2);
-  // meadow surround
-  const grad = ctx.createLinearGradient(0, 0, 0, 320);
-  grad.addColorStop(0, '#a5dd6a'); grad.addColorStop(1, '#79b83e');
-  ctx.fillStyle = grad; ctx.fillRect(0, 0, 384, 320);
-  for (let i = 0; i < 90; i++) {
-    const x = hash2(i, 7) * 384, y = hash2(3, i) * 320;
-    if (x > BX - 6 && x < BX + N * TILE + 6 && y > BY - 6 && y < BY + N * TILE + 6) continue;
-    ctx.fillStyle = i % 5 ? 'rgba(255,255,240,.5)' : '#ce5d97'; ctx.fillRect(x, y, 2, 2);
-  }
-  drawSprite('tree', 24, 70, 2); drawSprite('tree', 362, 96, 2, true);
-  drawSprite('tree', 22, 300, 2, true); drawSprite('tree', 364, 292, 2);
-  drawSprite('house', 362, 210, 2);
-  // board frame
-  ctx.fillStyle = '#7a4a21'; ctx.fillRect(BX - 5, BY - 5, N * TILE + 10, N * TILE + 10);
-  ctx.fillStyle = '#a06a35'; ctx.fillRect(BX - 5, BY - 5, N * TILE + 10, 3);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) drawTile(x, y);
-  // move range
-  const sel = G.selected;
-  if (sel && !sel.dead && G.phase === 'player' && !busy && !sel.moved) {
-    for (const k of reachable(sel).keys()) {
-      const [x, y] = k.split(',').map(Number);
-      ctx.fillStyle = 'rgba(32,94,166,.45)'; ctx.fillRect(BX + x * TILE + 2, BY + y * TILE + 2, TILE - 4, TILE - 4);
-      ctx.fillStyle = 'rgba(255,252,240,.95)'; ctx.beginPath();
-      const dcx = BX + x * TILE + 18, dcy = BY + y * TILE + 18;
-      ctx.moveTo(dcx, dcy - 5); ctx.lineTo(dcx + 5, dcy); ctx.lineTo(dcx, dcy + 5); ctx.lineTo(dcx - 5, dcy);
-      ctx.closePath(); ctx.fill();
-    }
-  }
-  for (const f of foes()) drawIntent(f);
-  // terrain props + houses (sorted with units by row for overlap)
-  const drawables = [];
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const t = G.terrain[y][x];
-    if (t === 'H' || t === 'T' || t === 'R') drawables.push({ y, fn: () => {
-      const cx = BX + x * TILE + 18, bottom = BY + y * TILE + TILE - 1;
-      ctx.fillStyle = 'rgba(43,33,24,.25)';
-      ctx.beginPath(); ctx.ellipse(cx, bottom, 14, 4, 0, 0, 7); ctx.fill();
-      if (t === 'H') {
-        drawSprite('house', cx, bottom, 3);
-        const hp = G.houses[key(x, y)];
-        for (let i = 0; i < 2; i++) { ctx.fillStyle = i < hp ? '#d14d41' : 'rgba(43,33,24,.3)';
-          ctx.fillRect(cx - 8 + i * 9, bottom - 50, 7, 6); }
-        if (hp <= 0) { ctx.fillStyle = 'rgba(43,33,24,.45)'; ctx.fillRect(BX + x * TILE + 3, BY + y * TILE + 3, TILE - 6, TILE - 6); }
-      } else drawSprite(t === 'T' ? 'tree' : 'rock', cx, bottom, 3);
-    }});
-  }
-  for (const u of G.units) if (!u.dead) drawables.push({ y: u.py, fn: () => drawUnit(u) });
-  drawables.sort((a, b) => a.y - b.y).forEach(d => d.fn());
-  // attackable glow + selection ring + hover
-  if (sel && !sel.dead && G.phase === 'player' && !busy) {
-    for (const t of attackTargets(sel)) {
-      const px = BX + t.x * TILE, py = BY + t.y * TILE;
-      ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 3;
-      ctx.strokeRect(px + 1 + Math.sin(timeMs / 130) * 1.5, py + 1, TILE - 2, TILE - 2);
-    }
-    ctx.strokeStyle = '#fffcf0'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(BX + sel.px * TILE + 18, BY + sel.py * TILE + TILE - 3, 16, 6, 0, 0, 7); ctx.stroke();
-  }
-  if (hover) { ctx.strokeStyle = 'rgba(255,252,240,.9)'; ctx.lineWidth = 2;
-    ctx.strokeRect(BX + hover[0] * TILE + 1, BY + hover[1] * TILE + 1, TILE - 2, TILE - 2); }
-  for (const p of particles) { ctx.globalAlpha = 1 - p.life / p.max; ctx.fillStyle = p.color;
-    ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); }
-  ctx.globalAlpha = 1;
-  ctx.textAlign = 'center';
-  for (const f of floaters) {
-    ctx.globalAlpha = 1 - f.life / 900; ctx.font = '900 13px Trebuchet MS';
-    ctx.strokeStyle = '#fffcf0'; ctx.lineWidth = 3; ctx.strokeText(f.text, f.x, f.y - f.life / 22);
-    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y - f.life / 22);
-  }
-  ctx.globalAlpha = 1;
-  if (bannerState) {
-    const k = bannerState.life / 1100, scale = k < .18 ? .6 + k / .18 * .55 : 1.15 - Math.max(0, k - .7) * .4;
-    ctx.save(); ctx.translate(192, 104); ctx.scale(scale, scale);
-    ctx.globalAlpha = k > .8 ? 1 - (k - .8) / .2 : 1;
-    ctx.font = '900 34px Trebuchet MS'; ctx.textAlign = 'center';
-    ctx.strokeStyle = '#fffcf0'; ctx.lineWidth = 7; ctx.strokeText(bannerState.text, 0, 0);
-    ctx.fillStyle = bannerState.color; ctx.fillText(bannerState.text, 0, 0);
-    ctx.restore(); ctx.globalAlpha = 1;
-  }
-  ctx.restore();
-}
-let lastT = performance.now();
-function frame(now) {
-  const dt = Math.min(50, now - lastT); lastT = now; timeMs += dt;
-  for (const a of anims) {
-    a.t += dt; const k = clamp(a.t / a.dur, 0, 1), e = 1 - Math.pow(1 - k, 3);
-    a.u.px = a.x0 + (a.x1 - a.x0) * e;
-    a.u.py = a.y0 + (a.y1 - a.y0) * e - Math.sin(k * Math.PI) * .22;   // parade hop
-    if (k >= 1) { a.u.px = a.x1; a.u.py = a.y1; }
-  }
-  anims = anims.filter(a => a.t < a.dur);
-  for (const u of G.units) {
-    if (!anims.some(a => a.u === u)) { u.px += (u.x - u.px) * .35; u.py += (u.y - u.py) * .35; }
-    if (u.flash > 0) u.flash -= dt / 260;
-    if (u.lunge) { u.lunge.t += dt; if (u.lunge.t > 260) u.lunge = null; }
-  }
-  for (const p of particles) { p.life += dt; p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000; p.vy += 190 * dt / 1000; }
-  particles = particles.filter(p => p.life < p.max);
-  for (const f of floaters) f.life += dt;
-  floaters = floaters.filter(f => f.life < 900);
-  if (bannerState) { bannerState.life += dt; if (bannerState.life > 1100) bannerState = null; }
-  shake = Math.max(0, shake - dt / 90);
-  draw();
-  requestAnimationFrame(frame);
-}
-/* ---------- boot + deterministic screenshot scenes ---------- */
-startBattle(0, false);
-const shot = new URLSearchParams(location.search).get('shot');
-if (shot === 'title') {
-  showSheet(`<h2>🎺 Pip's Push Parade</h2>
-    <p>The goblins of Sunnybrook have one fatal flaw: <b>they announce every attack</b>.
-    Red tiles show exactly where they'll strike. Pip, Momo and Tilda answer with the
-    village's oldest martial art — <b>shoving</b>. Into ponds. Into rocks. Into each other.</p>
-    <p>Survive 6 sunny lanes, protect the cottage hearts, and land chains the crowd will sing about.</p>
-    <button class="go" onclick="document.getElementById('overlay').classList.remove('on')">Start the parade ▶</button>`);
-} else if (shot === 'chain') {
-  // staged mid-chain moment: goblins lined up by the pond, banner up
-  const f = foes(); if (f[0]) { f[0].x = 4; f[0].y = 4; f[0].px = 4; f[0].py = 4; }
-  if (f[1]) { f[1].x = 5; f[1].y = 4; f[1].px = 5; f[1].py = 4; }
-  const pip = heroes()[0]; pip.x = 3; pip.y = 4; pip.px = 3; pip.py = 4; select(pip);
-  planFoes(); banner('CHAIN ×3!', '#bc5215');
-  burst(5, 4, '#f2c14e', 18); floater(5, 3, 'SPLASH!', '#24837b'); refreshHud();
-} else if (shot === 'late') {
-  campaign.battle = 4; startBattle(4, false);
-  campaign.score = 1450; refreshHud();
-} else if (shot === 'win') {
-  campaign.score = 2380; campaign.chains = 7;
-  showSheet(`<h2>🎉 THE GRAND PARADE!</h2>
-    <p>Every cottage stands, every goblin is thoroughly shoved, and Pip finally gets his parade.
-    Final score <b>2380</b> · chains landed <b>7</b>.</p>
-    <button class="go" onclick="restartCampaign()">Parade again</button>`);
-}
-requestAnimationFrame(frame);
 </script>
-</body>
-</html>
+</body></html>
