@@ -1,47 +1,50 @@
-# GRAVITY KNIGHTS
+# PIP'S PUSH PARADE
 
-[![make.fun bounty](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
+[![make.fun](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
 [![rank](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/walterhayes1918-lab/best-turn-based-tactics-game-20261213-1600/rank.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
 [![reward](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/walterhayes1918-lab/best-turn-based-tactics-game-20261213-1600/reward.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
 
-A turn-based tactics game where **the battlefield itself takes a turn**.
+**A sunny turn-based tactics game about shoving goblins into ponds.**
 
-Three heroes — a shield-knight who shoves foes, an archer, a splash mage —
-face three waves of husks, spitters, and one very heavy Anchor. Every round
-ends with a **gravity pulse**: gravity rotates clockwise (south → west →
-north → east) and *every* unit slides until something stops it. Walls are
-anchors. Spikes are weapons. Positioning is damage.
+The goblins of Sunnybrook have one fatal flaw: they announce every attack.
+Red tiles show exactly where each goblin will strike and for how much — no
+hidden information, no dice. Pip the Shove Knight, Momo the Gust Archer and
+Tilda the Parade Mage answer with the village's oldest martial art: shoving.
+A push breaks a goblin's aim. Ponds drown, rocks bonk, friends collide, and
+chains score big while the crowd goes mild-to-wild.
 
-Nothing is hidden:
+## How to play
 
-- **Enemy intent is telegraphed exactly** — red dashed tile, damage badge,
-  and the foe's planned destination on hover.
-- **Hovering a move previews the future** — path, then an orange ghost
-  showing where gravity will carry that hero, spikes included.
-- **Attacks preview consequences** — push direction, crush bonus, splash ring.
+- **Goal:** survive each lane's turns (or clear every goblin) across 6 battles
+  while the cottage hearts hold. Lose every heart — or all three heroes — and
+  the parade disperses.
+- **Click a hero**, walk on the blue tiles, then click a glowing goblin to
+  shove it. Pip shoves adjacent foes for 2; Momo's gust arrow pushes down a
+  straight line at range 4; Tilda's confetti burst pushes every adjacent foe
+  directly away from her.
+- **Red tiles + arrows** are the goblins' telegraphed strikes. Move the
+  target, block the line, or shove the goblin so its aim lands on grass —
+  or on its best friend.
+- Between battles, pick one village gift: a heavier shield, breezier boots,
+  or a taller hat.
+- Keys: **Space** end turn, **1/2/3** pick hero, **U** undo move. Undo,
+  restart and sound toggles are on the panel.
 
-Clear all three waves. Heroes mend +3 HP between waves.
+## Run it
 
-## Play
+Open `game/index.html` in a desktop browser — no build step, no network.
+`node main.ts` (Node 22) copies `game/` and `screenshots/` to the output
+directory and writes `dossier.json` via the kit's `vendor/makefun-game.ts`.
 
-Open `game/index.html` in any browser — fully offline, no build step.
+## Design notes
 
-- Click a hero (or press 1–3), click a blue dot to move, click a red-ringed
-  foe to attack, or press WAIT.
-- SPACE / END TURN ends the round: foes act on their telegraphed intent,
-  then gravity pulses.
-- R restarts.
+Perfect-information 8×8 push tactics in the Into the Breach tradition —
+telegraphed attacks, positioning over damage, survive-the-turns with a
+village grid to protect — wearing a bright, chunky pixel-sprite village in
+the Wargroove/Advance Wars spirit. All sprites are hand-authored pixel maps
+on one integer grid (base 384×320, nearest-neighbour ×2). Removing pushing
+(`?nopush`) collapses the design: telegraphs can no longer be broken by
+repositioning and ponds, rocks and chains stop mattering — see the ablation
+notes in `design/knowledge.json`.
 
-## Screenshots
-
-`screenshots/` — title, hover/gravity preview, the gravity pulse itself,
-and the Wave III Anchor fight with splash preview.
-
-## Ablation
-
-`ablation.mjs` simulates seeded battles with and without the gravity pulse
-(and push-onto-spikes) to verify the deciding rule actually decides games:
-`node ablation.mjs`.
-
-MIT licensed. Built for the make.fun bounty
-[best-turn-based-tactics-game-20261213-1600](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600).
+MIT licensed. Built for the make.fun turn-based tactics bounty.
